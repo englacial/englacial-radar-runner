@@ -1,0 +1,5 @@
+#!/bin/sh
+# radar-update: bring this unit to a tagged release and back. Help: radar-update --help,
+# and setup/UPDATING.md. Runs setup/update.py with the system Python (standard library only).
+here=$(dirname "$(readlink -f "$0")")
+exec /usr/bin/python3 -B -E -s "$here/../setup/update.py" "$@"

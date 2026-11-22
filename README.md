@@ -19,6 +19,7 @@ except the radar acquisition code itself (`~/orca`). Plan and stages:
 | `radar_runner/example.py` | A minimal service to copy. Not installed |
 | `config/radar-runner.yaml` | Settings of those services, with every default |
 | `setup/` | System setup: `setup.sh`, `check.py`, `SYSTEM_CHANGES.md`, the files it installs (`files/`), version pins (`pins.toml`), and the Python environment tools |
+| `bin/radar-update`, `setup/update.py`, `setup/UPDATING.md` | Field updates: bring a unit to a tagged release, verify it, and go back. Tests in `tests/common/test_update.py` |
 | `tests/power/` | Power service tests (unittest) |
 | `tests/common/` | Tests of the shared code and of `setup.sh` (pytest) |
 | `tests/telemetry/` | Telemetry service tests (pytest), with a recorded OLA session in `data/` |

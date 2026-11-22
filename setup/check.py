@@ -461,11 +461,12 @@ section("This repository and its Python environment")
 def _(name):
     describe = git(REPO, "describe", "--tags", "--always", "--dirty")
     tag = git(REPO, "describe", "--tags", "--exact-match")
-    changed = len(git(REPO, "status", "--porcelain").splitlines())
-    report(INFO, name, f"{describe or 'unknown'} at {REPO}" + (f", {changed} changed or untracked file(s)" if changed else ""))
+    # Untracked files (notes, a unit's own documents) are not a change of the release.
+    changed = len(git(REPO, "status", "--porcelain", "--untracked-files=no").splitlines())
+    report(INFO, name, f"{describe or 'unknown'} at {REPO}" + (f", {changed} modified tracked file(s)" if changed else ""))
     if PINS.get("repo_tag"):
         check("repository release tag", tag == PINS["repo_tag"] and not changed, tag or "not on a tag",
-              f"{PINS['repo_tag']} with no local changes, from setup/pins.toml")
+              f"{PINS['repo_tag']} with no modified tracked file, from setup/pins.toml")
 
 
 @item("uv")
@@ -531,6 +532,31 @@ def _(name):
             check(label, not mode & 0o007, f"{path} mode {mode:04o}", "not readable by other users (0640 or 0600)")
         else:
             report(INFO, label, f"{path} present")
+
+
+@item("release update record")
+def _(name):
+    # Written by bin/radar-update (setup/UPDATING.md). INFO only: a development checkout has none.
+    path = "/var/lib/radar-runner/user/update/state.json"
+    text = read(path)
+    if text is None:
+        report(INFO, name, f"none ({path} does not exist: bin/radar-update has not been used)")
+        return
+    try:
+        state = json.loads(text)
+        last, open_run = state.get("last"), state.get("in_progress")
+    except (ValueError, AttributeError):
+        report(INFO, name, f"{path} cannot be read as a record: see `bin/radar-update status`")
+        return
+
+    def place(p):
+        return f"{p.get('name')} ({str(p.get('commit'))[:7]})" if p else "none"
+
+    report(INFO, name, f"previous release {place(state.get('previous'))}; last run: "
+           + (f"{last['action']} {place(last['from'])} -> {place(last['to'])}: {last['result']} at {last['time_utc']}"
+              if last else "none")
+           + (f"; A RUN IS OPEN since {open_run.get('started_utc')} ({place(open_run.get('from'))} -> "
+              f"{place(open_run.get('to'))}): see `bin/radar-update status`" if open_run else ""))
 
 
 # ============================================================ setup.sh steps
