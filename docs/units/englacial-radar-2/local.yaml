@@ -1,0 +1,23 @@
+# Per-unit settings for englacial-radar-2 (layer 3; see config/radar-runner.yaml).
+manager:
+  limits:
+    # The same cap as englacial-radar-1. Amplifier gain set by the potentiometer on the VVA line
+    # (3.488 V, 2026-11-21). Peak power at the amplifier output, power detector, +/-1 dB
+    # (2026-11-22): tx_gain 55 = +23.6 dBm, 60 = +28.7, 66 = +35.0, 70 = +39.1 dBm (about 8 W);
+    # linear, no compression. About 0.5 to 0.7 dB below englacial-radar-1 at the same tx_gain.
+    max_tx_gain: 70
+  # Turn-on check: a low-power run (tx_gain 40, 3 s) before every start. Expected values from
+  # the bench loopback of 2026-11-21 (70 dB of attenuators, two splitters, 50 m cable; collection
+  # b00004_s002_20261121T040830Z at tx_gain 43): leakage at sample 75.08, the loopback signal
+  # 15.09 samples later at -42.5 dB. They belong to that loopback: measure again
+  # (tools/turn_on_check/measure.py) after any change to the cables, attenuators or antennas.
+  turn_on_check:
+    enabled: true
+    blocking: true              # a failed check keeps the radar off (fault turn_on_check)
+    expected:
+      verified: true
+      leakage_sample: 75.08
+      delay_samples: 15.09
+      tolerance_samples: 1.5
+      level_tx_gain: 43
+      min_level_db: -54.5       # -42.5 dB measured, less a margin of 12 dB
