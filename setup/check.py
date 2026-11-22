@@ -533,6 +533,31 @@ def _(name):
             report(INFO, label, f"{path} present")
 
 
+@item("release update record")
+def _(name):
+    # Written by bin/radar-update (setup/UPDATING.md). INFO only: a development checkout has none.
+    path = "/var/lib/radar-runner/user/update/state.json"
+    text = read(path)
+    if text is None:
+        report(INFO, name, f"none ({path} does not exist: bin/radar-update has not been used)")
+        return
+    try:
+        state = json.loads(text)
+        last, open_run = state.get("last"), state.get("in_progress")
+    except (ValueError, AttributeError):
+        report(INFO, name, f"{path} cannot be read as a record: see `bin/radar-update status`")
+        return
+
+    def place(p):
+        return f"{p.get('name')} ({str(p.get('commit'))[:7]})" if p else "none"
+
+    report(INFO, name, f"previous release {place(state.get('previous'))}; last run: "
+           + (f"{last['action']} {place(last['from'])} -> {place(last['to'])}: {last['result']} at {last['time_utc']}"
+              if last else "none")
+           + (f"; A RUN IS OPEN since {open_run.get('started_utc')} ({place(open_run.get('from'))} -> "
+              f"{place(open_run.get('to'))}): see `bin/radar-update status`" if open_run else ""))
+
+
 # ============================================================ setup.sh steps
 
 section("setup.sh: files installed (setup/files/)")
