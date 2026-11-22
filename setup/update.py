@@ -78,9 +78,8 @@ OK, REFUSED, USAGE, ROLLED_BACK, ATTENTION = 0, 1, 2, 3, 4
 # of field updates. (prefix or file, group). What to do per group: PROTECTED_ADVICE.
 PROTECTED = (
     ("power/", "power"), ("config/power.toml", "power"),
-    ("systemd/", "installed"), ("setup/files/", "installed"), ("setup/setup.sh", "installed"),
+    ("systemd/", "installed"), ("setup/files/", "installed"),
     ("tools/sdr_gpio_safe/", "hooks"), ("bin/radar-manager-stop-hook", "hooks"),
-    ("radar_runner/manager/radarctl.py", "hooks"),
 )
 NOT_PROTECTED = ("tools/sdr_gpio_safe/README.md", "power/README.md")
 PROTECTED_ADVICE = {
@@ -95,6 +94,7 @@ PROTECTED_ADVICE = {
 }
 # Changes that are allowed but worth a line.
 NOTES = (
+    ("setup/setup.sh", "setup/setup.sh changed: nothing it installs changes until it is run (setup/setup.sh --dry-run)"),
     ("tools/pps_check/", "tools/pps_check changed: its binary is not rebuilt (command at the top of pps_check.cpp)"),
     ("setup/gps_receiver.py", "setup/gps_receiver.py changed: it runs again at the next start of gpsd (the next boot)"),
     ("config/radar-runner.yaml", "config/radar-runner.yaml changed: the defaults differ. /etc/radar-runner/ is "

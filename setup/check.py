@@ -461,11 +461,12 @@ section("This repository and its Python environment")
 def _(name):
     describe = git(REPO, "describe", "--tags", "--always", "--dirty")
     tag = git(REPO, "describe", "--tags", "--exact-match")
-    changed = len(git(REPO, "status", "--porcelain").splitlines())
-    report(INFO, name, f"{describe or 'unknown'} at {REPO}" + (f", {changed} changed or untracked file(s)" if changed else ""))
+    # Untracked files (notes, a unit's own documents) are not a change of the release.
+    changed = len(git(REPO, "status", "--porcelain", "--untracked-files=no").splitlines())
+    report(INFO, name, f"{describe or 'unknown'} at {REPO}" + (f", {changed} modified tracked file(s)" if changed else ""))
     if PINS.get("repo_tag"):
         check("repository release tag", tag == PINS["repo_tag"] and not changed, tag or "not on a tag",
-              f"{PINS['repo_tag']} with no local changes, from setup/pins.toml")
+              f"{PINS['repo_tag']} with no modified tracked file, from setup/pins.toml")
 
 
 @item("uv")

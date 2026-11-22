@@ -325,9 +325,8 @@ def test_an_unreadable_record_is_refused_and_not_overwritten(world):
 # ---------------------------------------------------------------- protected paths
 
 @pytest.mark.parametrize("path", ["power/service.py", "config/power.toml", "systemd/radar-power.service",
-                                  "systemd/radar-new.service", "setup/files/etc/x.conf", "setup/setup.sh",
-                                  "tools/sdr_gpio_safe/tool.cpp", "bin/radar-manager-stop-hook",
-                                  "radar_runner/manager/radarctl.py"])
+                                  "systemd/radar-new.service", "setup/files/etc/x.conf",
+                                  "tools/sdr_gpio_safe/tool.cpp", "bin/radar-manager-stop-hook"])
 def test_a_release_that_touches_a_protected_path_is_refused_without_the_flag(world, path):
     v2 = world.release("v2", {"code.py": "2\n", path: "2\n"})
     why = refused(world, "v2")
@@ -341,8 +340,9 @@ def test_a_release_that_touches_a_protected_path_is_refused_without_the_flag(wor
 
 
 def test_documents_beside_protected_code_are_not_protected(world):
-    world.release("v2", {"power/README.md": "2\n", "tools/sdr_gpio_safe/README.md": "2\n", "powerful.py": "2\n"})
-    assert world.to("v2") == update.OK
+    world.release("v2", {"power/README.md": "2\n", "tools/sdr_gpio_safe/README.md": "2\n", "powerful.py": "2\n",
+                         "setup/setup.sh": "2\n", "radar_runner/manager/radarctl.py": "2\n"})
+    assert world.to("v2") == update.OK and "setup/setup.sh changed" in world.text()
 
 
 def test_the_diff_is_against_the_release_left_not_the_one_before(world):
@@ -361,8 +361,8 @@ def test_with_protected_paths_new_check_failures_are_listed_not_judged(world):
 
 def test_classify():
     assert update.classify(["power/logic.py", "power/README.md", "powerx/a", "systemd/a.service", "setup/check.py",
-                            "radar_runner/manager/radarctl.py", "radar_runner/manager/service.py"]) == {
-        "power": ["power/logic.py"], "installed": ["systemd/a.service"], "hooks": ["radar_runner/manager/radarctl.py"]}
+                            "radar_runner/manager/radarctl.py", "bin/radar-manager-stop-hook", "setup/setup.sh"]) == {
+        "power": ["power/logic.py"], "installed": ["systemd/a.service"], "hooks": ["bin/radar-manager-stop-hook"]}
 
 
 # ---------------------------------------------------------------- verification and the automatic rollback

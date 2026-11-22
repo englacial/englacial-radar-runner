@@ -159,8 +159,8 @@ every day. So a release that differs from the running one in any of these is ref
 | Paths | Why | After an update with `--allow-protected` |
 |---|---|---|
 | `power/` (not its README), `config/power.toml` | The power service's code, run by root from the checkout (`python3 -m power`, `WorkingDirectory` = the checkout) | The running service keeps the old code until the next power-up or `sudo systemctl restart radar-power`. Test as in `power/README.md` before the unit is left alone |
-| `systemd/`, `setup/files/`, `setup/setup.sh` | Unit files and drop-in files that `setup.sh` copied to `/etc`. The installed copies do not change with a checkout | `setup/setup.sh --dry-run`, then in tmux `sudo setup/setup.sh`, then restart what its notes say, then `setup/check.py`. Until then `check.py` FAILs on each file that differs |
-| `tools/sdr_gpio_safe/` (not its README), `bin/radar-manager-stop-hook`, `radar_runner/manager/radarctl.py` | What the power service's two hooks and the manager's stop hook run when power is lost | The scripts are in use at once. The built `tools/sdr_gpio_safe/build/sdr_gpio_safe` is **not** rebuilt and stays as it was; if its sources changed, build it and repeat the first-run steps of `tools/sdr_gpio_safe/README.md` with someone at the amplifier |
+| `systemd/`, `setup/files/` | Unit files and drop-in files that `setup.sh` copied to `/etc`. The installed copies do not change with a checkout | `setup/setup.sh --dry-run`, then in tmux `sudo setup/setup.sh`, then restart what its notes say, then `setup/check.py`. Until then `check.py` FAILs on each file that differs |
+| `tools/sdr_gpio_safe/` (not its README), `bin/radar-manager-stop-hook` | What the power service's two hooks and the manager's stop hook run when power is lost | The scripts are in use at once. The built `tools/sdr_gpio_safe/build/sdr_gpio_safe` is **not** rebuilt and stays as it was; if its sources changed, build it and repeat the first-run steps of `tools/sdr_gpio_safe/README.md` with someone at the amplifier |
 
 `--allow-protected` lets the update through and lists the paths again. With it, new FAIL
 lines of `setup/check.py` are listed but do not cause a rollback (the installed files
@@ -176,7 +176,7 @@ The reset tool is not rebuilt by the tool on purpose. A new build of the program
 shuts the amplifier down is tested with the amplifier before anything depends on it, and
 a failed build must not remove the working binary.
 
-Not protected, but worth knowing (the tool prints a note): `tools/pps_check/` is not
+Not protected, but worth knowing (the tool prints a note): a changed `setup/setup.sh` installs nothing until it is run; `tools/pps_check/` is not
 rebuilt; `setup/gps_receiver.py` takes effect at the next start of gpsd; ORCA is built by
 the manager at each start, so a moved ORCA needs nothing else.
 
@@ -220,6 +220,12 @@ sudo bin/radar-update rollback
 It forces ORCA and the checkout back to the recorded commits (`git checkout --force`,
 which discards half-written tracked files and nothing else), rebuilds `.venv`, restarts
 and verifies. Then run the update again.
+
+If the cut damaged `setup/update.py` itself and the command does not run, do the same by
+hand with the commits that `state.json` names under `in_progress.from`:
+`git checkout --force --detach <commit>` (and in `~/orca` with `orca_commit`, if
+`orca_to` is set), `setup/build_venv.sh`, restart the four services, then
+`sudo bin/radar-update rollback` to verify and close the record.
 
 | Cut during | The unit boots into | Until the rollback |
 |---|---|---|
