@@ -77,6 +77,9 @@ FLAG, WARNING_FLAG = "turn_on_check_failed", "turn_on_check_warning"
 # The only settings in which the low-power config may differ from the collection's.
 CHANGED = {("RF0", "tx_gain"), ("CHIRP", "num_pulses"), ("FILES", "output_dir"), ("FILES", "save_loc"),
            ("FILES", "max_chirps_per_file")}
+# ... and the one that it leaves out when the collection's has it: its records need no GPS time, so
+# its radar does not wait for a PPS edge (up to 2.5 s with the PPS missing).
+LEFT_OUT = {("DEVICE", limits.PPS_KEY)}
 # Amplifier readings during the pulses: after the radar's start line and CHIRP.time_offset, from
 # WINDOW_START_S later (the start line is seen up to 0.1 s late, and a row reaches the Pi after the
 # ADC measured it) to WINDOW_END_S before the exit.
@@ -241,6 +244,8 @@ def low_power_config(derived, max_tx_gain, pulses, output_dir):
     out["FILES"]["output_dir"] = output_dir
     out["FILES"]["save_loc"] = DATA_FILE
     out["FILES"]["max_chirps_per_file"] = records * presums
+    if isinstance(out.get("DEVICE"), dict):
+        out["DEVICE"].pop(limits.PPS_KEY, None)     # LEFT_OUT
     return out, {"tx_gain": gain, "requested_tx_gain": requested, "pulses": records * presums, "records": records,
                  "time_offset_s": offset, "pri_s": pri}
 
@@ -533,7 +538,7 @@ class TurnOnCheck:
         facts["telemetry_interval_s"] = self.config["telemetry"]["status_interval_s"]
         result["low_power"] = facts
         problems = limits.check(lp, self.cfg["limits"]) + limits.check_output(lp, orca, root)
-        extra = differences(derived, lp) - CHANGED
+        extra = differences(derived, lp) - CHANGED - LEFT_OUT
         if extra:
             problems.append("the low-power config differs from the collection's in more than the gain, the pulse "
                             "count and the output: " + ", ".join(".".join(k) for k in sorted(extra)))
