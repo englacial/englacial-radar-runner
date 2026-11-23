@@ -134,6 +134,12 @@ class Env:
             return json.load(f)
 
 
+@pytest.fixture(autouse=True)
+def clock_synchronised(monkeypatch):
+    """The runner asks the kernel whether the clock is synchronised: here it always is, whatever this machine says."""
+    monkeypatch.setattr("radar_runner.manager.runner.clock_synced", lambda: True)
+
+
 @pytest.fixture
 def env(tmp_path):
     return Env(tmp_path)

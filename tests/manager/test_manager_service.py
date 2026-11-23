@@ -574,7 +574,7 @@ def test_telemetry_override_is_persistent_shown_and_flags_the_collection(env, mg
     mgr.wait_state("running")
     mgr.ctl("stop", "--wait")
     mgr.wait_state("ready")
-    assert env.metadata()["flags"] == ["no_amp_telemetry"]
+    assert env.metadata()["flags"] == ["no_amp_telemetry", "no_pps_time"]
     assert env.amp_safe_calls() == 0            # a clean exit is safe also without a reading
     code, out = mgr.ctl("override", "no-amp-telemetry", "off")
     assert code == 0 and out.strip() == "override cleared"

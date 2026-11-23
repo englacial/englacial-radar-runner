@@ -19,7 +19,8 @@ What it copies from ORCA, because the manager depends on it:
   * the stdout lines "[VERSION]", "[OPEN FILE] <path>", "[START] Beginning main loop",
     "[CLOSE FILE] <path>", "[ERROR] (Chirp N) Receiver error: ...", and the "[RX]"/"[TX]"
     lines of a stop; error lines are not flushed (the real ones end in "\\n", not endl);
-  * SIGINT (once the handler is there) ends the main loop; exit status 0.
+  * SIGINT (once the handler is there) ends the main loop; exit status 0;
+  * the "[PPS]" lines of docs/orca-proposals/0004 (control "pps" below).
 
 Time runs fast: FAKE_RADAR_SPEEDUP (default 1) multiplies the pulse rate.
 
@@ -43,6 +44,14 @@ Control file (JSON, named by FAKE_ORCA_CONTROL):
               scaled by 1 dB per step of RF0.tx_gain, instead of the constant records
   "tx_file"   this file exists while pulses go out (for a stand-in telemetry: the amplifier current)
   "pulse_delay_s"  wait this long after the start line before the first pulse (ORCA: CHIRP.time_offset)
+  "pps"       what an ORCA with docs/orca-proposals/0004 prints when the config has DEVICE.pps_time: true
+              (without the key nothing is printed, whatever this says):
+              "locked" (the default)  the time was set at a PPS edge
+              "absent"                no PPS edge: "[PPS] not used: ..." and the host time base
+              "verify_failed"         the time read back did not agree with the host clock: the same
+              "clock_off"             the host clock is not near the PPS: the same
+              "old"                   an ORCA without the patch: no "[PPS]" line at all
+  "pps_offset_s"   the host_minus_device value printed with "locked" (default 0.012345)
 """
 import array
 import json
@@ -111,6 +120,25 @@ for name, key in (("RX", "rx_rate"), ("TX", "tx_rate")):
     if actual != requested:
         say(f"[WARNING]: Requested {name} rate (CH0): {requested:f} Hz. Actual {name} rate: {actual:f} Hz.")
 
+# DEVICE.pps_time (sdr.cpp with docs/orca-proposals/0004): in setupUsrp, before "[VERSION]".
+pps = control.get("pps", "locked") if config["DEVICE"].get("pps_time") is True else "off"
+pps_locked = pps == "locked"
+pps_t0 = time.time()        # host time at device time 0
+if pps_locked:
+    pps_t0 = float(int(pps_t0) + 1)
+    say(f"[PPS] time_base=pps epoch_utc={pps_t0:.0f} host_minus_device={float(control.get('pps_offset_s', 0.012345)):+.6f}")
+elif pps not in ("off", "old"):
+    say("[PPS] not used: " + {"absent": "no PPS edge within 2.5 s",
+                              "verify_failed": "device time does not agree with the host clock",
+                              "clock_off": "host clock is not within 0.25 s of the PPS"}.get(pps, pps))
+    say(f"[PPS] time_base=host epoch_utc={pps_t0:.6f}")
+
+
+def report_pps_edge():
+    if pps_locked:
+        say(f"[PPS] last_pps_device_time={max(0, int(time.time() - pps_t0)) * 1.000002:.9f}")
+
+
 files = config["FILES"]
 chirp = config["CHIRP"]
 output_dir = str(files["output_dir"])
@@ -145,6 +173,8 @@ if not save_loc.startswith("/"):
 if not gps_save_loc.startswith("/"):
     gps_save_loc = "../../" + gps_save_loc
 os.close(os.open(gps_save_loc, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o700))
+if pps not in ("off", "old"):
+    say(f"[PPS] first_chirp_device_time={time.time() - pps_t0 + float(chirp.get('time_offset', 0)):.9f}")
 
 save_file_index = 0
 current_filename = save_loc + (f".{save_file_index}" if max_per_file > 0 else "")
@@ -204,6 +234,7 @@ while num_pulses < 0 or last_pulse_num_written < num_pulses:
             current_filename = save_loc + "." + str(save_file_index)
             say("[OPEN FILE] " + current_filename)
             outfile = open(current_filename, "wb")
+            report_pps_edge()
     if mode == "crash" and time.monotonic() - t0 > 1.0:
         say("terminate called after throwing an instance of 'uhd::io_error'")
         os._exit(3)
@@ -232,4 +263,5 @@ say(f"[RX] Total pulses written: {last_pulse_num_written}")
 say(f"[RX] Total pulses attempted: {pulses_received}")
 say("[RX] Done. Calling join_all() on transmit thread group.")
 say("[RX] transmit_thread.join_all() complete.")
+report_pps_edge()
 sys.exit(0)

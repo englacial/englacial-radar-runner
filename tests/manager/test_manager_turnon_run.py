@@ -599,3 +599,36 @@ def test_a_check_with_warnings_is_logged_as_a_warning(env, caplog):
     levels = {r.getMessage().split(":")[0][-2:]: r.levelname for r in caplog.records
               if "turn-on check" in r.getMessage()}
     assert levels == {"b1": "WARNING", "b2": "INFO"}
+
+
+# ------------------------------------------------------------------ PPS time (stage 8)
+
+def test_with_pps_time_only_the_radar_at_the_requested_power_sets_its_time_at_a_pps_edge(env, events, check_env):
+    env.config["manager"]["pps"]["enabled"] = True
+    r = check_env(events)
+    r.start(REQUEST)
+    events.wait("started")
+    time.sleep(0.2)
+    r.stop("test stop")
+    info = events.wait("ended")
+    assert info["failure"] == "" and events.wait("turn_on_check")["passed"] is True
+    with open(os.path.join(check_dir(env), "config.yaml")) as f:
+        assert "pps_time" not in yaml.safe_load(f)["DEVICE"]
+    with open(os.path.join(env.collection_dir(), "config.yaml")) as f:
+        assert yaml.safe_load(f)["DEVICE"]["pps_time"] is True
+    with open(os.path.join(check_dir(env), "uhd_stdout.log")) as f:
+        assert "[PPS]" not in f.read()
+    meta = env.metadata()
+    assert meta["timing"]["time_base"] == "pps" and "no_pps_time" not in meta["flags"]
+
+
+def test_with_pps_time_and_no_pps_the_check_and_the_radar_run_and_the_collection_is_flagged(env, events, check_env):
+    env.config["manager"]["pps"]["enabled"] = True
+    r = check_env(events, behave={"pps": "absent"})
+    r.start(REQUEST)
+    events.wait("started")
+    r.stop("test stop")
+    info = events.wait("ended")
+    assert info["failure"] == "" and events.wait("turn_on_check")["passed"] is True
+    meta = env.metadata()
+    assert meta["timing"]["time_base"] == "host" and "no_pps_time" in meta["flags"]
