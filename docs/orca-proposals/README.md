@@ -10,6 +10,7 @@ running ORCA). Apply with `cd ~/orca && git apply <file>`.
 | `0001-bounded-exit-after-sigint.patch` | approved; applied in `~/orca`'s working tree, not committed |
 | `0002-absolute-config-and-chirp-paths.patch` | optional, not applied |
 | `0003-sigint-handler-before-device-setup.patch` | proposed, not applied; drafted on top of 0001 |
+| `0004-pps-time.patch` | proposed 2026-11-23, not applied; drafted against 9daf78f (which has 0001), applies with or without 0003. Compiled in a copy of `~/orca`; never run |
 
 ## What works with ORCA unchanged
 
@@ -132,6 +133,71 @@ safe: the reset tool runs. With the patch the hold becomes unnecessary; the
 manager's rule can stay as it is (it never signals before `[START]` unless it
 must), and the "must" cases stop leaving the amplifier enabled.
 
+### 0004-pps-time.patch (proposed; stage 8)
+
+**Record times in ORCA today.** The data file holds samples only. The device
+time is set to 0 (`sdr.cpp`, `setupUsrp`: `set_time_next_pps(0.0)`, then 1 s of
+sleep; with the time source internal that happens within a second of the call,
+at no known moment). `main.cpp` then takes `CHIRP.time_offset` plus the device
+time at that moment as the start of chirp 0 and schedules chirp N at that plus
+`pulse_rep_int * N` (`rx_time` in `transmit_worker`), later ones shifted by
+every `[TX] (Chirp N) time_offset increased by D`. Neither the device time of
+chirp 0 nor the wall-clock time of device time 0 is printed or stored. A
+reader has only the time stamp on the `[START]` line (the Pi's clock when the
+manager, or ORCA's `run.py`, read the line from a pipe), which ORCA's own
+post-processing takes as the start (`postprocessing/processing.py`,
+`start_timestamp`): chirp 0 comes about `time_offset` later, by an amount
+that is not recorded, on a clock good to tens of milliseconds at best. Relative times
+within a run are exact (`tests/hil/orca_hil/analysis/timing.py`,
+`expected_slow_time`).
+
+**The patch.** A new optional key, `DEVICE.pps_time` (default false: nothing
+changes, not one line of output). With it true, and `clk_ref` not `gpsdo`:
+
+1. The clock source stays as `clk_ref` set it; only the time source is set to
+   `external` (the PPS on the REF input).
+2. The radar waits up to 2.5 s for a PPS edge (the SDR's time at the last edge
+   changes), reads the host clock just after it, and takes the nearest whole
+   second as that edge's UTC second. A host clock more than 0.25 s from a
+   whole second at that moment is refused (it cannot say which second).
+3. `set_time_next_pps(0.0)`: device time 0 is the next edge, UTC second
+   `epoch_utc`. After 1.1 s it checks that the time at the last edge reads a
+   whole second (looking once more a second later, for a device that shows
+   the new time only from the following edge) and that host clock and device
+   time agree within 0.25 s, and
+   prints `[PPS] time_base=pps epoch_utc=<s> host_minus_device=<s>`.
+4. No edge, a refused host clock, a failed check or an SDR that cannot do it:
+   the time source is put back, the time is set exactly as today, and the
+   radar prints `[PPS] not used: <why>` and
+   `[PPS] time_base=host epoch_utc=<host clock at device time 0>`. Never a
+   failed start; at most 2.5 s longer.
+5. In both cases `[PPS] first_chirp_device_time=<s>`: the device time of the
+   start of chirp 0's receive window. With the PPS, the device time at the
+   latest edge is printed at every change of output file and at the exit
+   (`[PPS] last_pps_device_time=<s>`): its distance from a whole second is how
+   far the SDR's own clock has drifted against GPS since the start.
+
+**Why device time 0 and not the UTC second itself.** ORCA computes every
+transmit and receive time as a double (`rx_time`, `rx_time - tx_lead`). Near
+1.8e9 s a double resolves 0.24 us: the transmit lead (1.5 us on this unit)
+would be rounded to a multiple of that, moving the echo by up to 0.12 us (7
+samples at 56 MHz) against a run without PPS, and every pulse time would be
+rounded likewise. With device time 0 at the edge all numbers stay as small as
+today and the scheduling arithmetic is the same; UTC is `epoch_utc` plus the
+device time. (`clk_ref: gpsdo` does set the epoch as device time, in ORCA as
+it is.)
+
+**The time of a record**, from `uhd_stdout.log` and `config.yaml`: see
+`radar_runner/manager/README.md`, "Record times". The data file format is not
+changed: three kinds of line in the output log, which the manager keeps whole
+and post-processing already reads, are enough.
+
+**For ORCA's other users.** Without the key: the same code path as today
+(one extra `as<bool>` of a missing key). The key is described in
+`config/default.yaml` only. `[VERSION]` is not changed by the patch; the
+maintainers may want to raise its third number. ORCA's C++ tests were not
+built or run (the test program also holds hardware tests).
+
 ## Not proposed, for the record
 
 * Syncing data files inside the radar: the manager does it from outside, for
@@ -139,9 +205,11 @@ must), and the "must" cases stop leaving the amplifier enabled.
   reduce the loss at a hard cut from about 30 s to less, at the price of extra
   I/O during a capture; not worth it without a measurement.
 * Fewer or shorter output lines: they are needed (above).
-* PPS timing: stage 8.
 
 ## To check on the bench (cannot be checked without running ORCA)
+
+* Patch 0004, all of it: `radar_runner/manager/README.md`, "Record times:
+  bench tests".
 
 * The build at every start: `cmake ..` then `make radar` in `sdr/build`, as
   the service's user, with no internet (the CMake file fetches googletest; the

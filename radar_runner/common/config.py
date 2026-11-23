@@ -180,6 +180,15 @@ DEFAULTS = {
                                         # (below the smaller of start_s and stop_s, at most stale_s)
             "stale_s": 5.0,             # nothing that counts for this long (Pi time): "unknown"
         },
+        # GPS time for the radar's records, from the PPS on the SDR's REF port
+        # (radar_runner/manager/README.md, "Record times").
+        "pps": {
+            # true: DEVICE.pps_time: true is written into the radar's config. Only an ORCA with
+            # docs/orca-proposals/0004 acts on it; another ignores it, and every collection is
+            # then flagged no_pps_time and the alerts service says so once.
+            "enabled": False,
+        },
+
         # Raw GPS log for PPK in every collection (radar_runner/gpsraw/README.md). gpsd's address
         # is telemetry.gps.host and port.
         "gps_log": {

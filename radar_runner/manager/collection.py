@@ -20,6 +20,10 @@ The name carries the boot counter and a sequence number within the boot, so
 names are unique and sort in the order of recording even when the clock is
 wrong; the UTC time is for people.
 
+"timing" in collection.json says whether the records carry GPS time (the SDR's
+time set at a PPS edge) or the Pi's, and how to get the time of a record:
+timing.py and README.md, "Record times".
+
 collection.json is written when the directory is created, with "end": null,
 and rewritten when the radar has started and when the collection is over. A
 file that still says "end": null belongs to a collection that was cut off

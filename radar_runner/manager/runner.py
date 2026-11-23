@@ -8,7 +8,8 @@
 
 For every start, `post` is called with, in order:
     "collection"  {"name", "dir"}       the collection directory exists
-    "started"     {}                    the radar printed its start line (only if it got that far)
+    "started"     {"collection", "timing"}  the radar printed its start line (only if it got that far);
+                                        timing: the time base of its records (timing.py)
     "ended"       {...}                 always, exactly once: the radar process is gone and the
                                         amplifier step is done (ampsafe.py; see `_Run.info`)
 
@@ -60,12 +61,14 @@ import threading
 import time
 
 from radar_runner.common.status import boottime_s
+from radar_runner.telemetry.pi import clock_synced
 
 from . import ampsafe
 from . import collection as coll
 from . import gates
 from . import gpslog
 from . import limits
+from . import timing
 
 log = logging.getLogger("manager.runner")
 
@@ -226,6 +229,7 @@ class _Run:
         self.stdout_log = None
         self.stderr_log = None
         self.gps_log = None         # the raw GPS logger alongside the radar (gpslog.py)
+        self.timing = None          # the time base of the records (timing.py); never for the turn-on check's radar
 
     def fail(self, kind, text, fatal=False):
         if not self.failure:
@@ -265,7 +269,7 @@ class _CheckRun(_Run):
 
 class Runner:
     def __init__(self, config, post, *, wall=time.time, turn_on_check=None, boot_number=coll.boot_count,
-                 amp_telemetry=None, uptime=boottime_s, sdr_state=None):
+                 amp_telemetry=None, uptime=boottime_s, sdr_state=None, clock=None):
         self.cfg = config["manager"]
         self.state_dir = config["paths"]["state_dir"]
         self.gpsd = config["telemetry"]["gps"]
@@ -273,6 +277,9 @@ class Runner:
         self._wall = wall
         self._uptime = uptime
         self._boot_number = boot_number
+        # Is the Pi's clock synchronised? True, False or None. The kernel's flag, which chrony keeps
+        # and telemetry publishes as clock.synced: read here at the launch of each radar.
+        self._clock_synced = clock or (lambda: clock_synced())
         self.amp_telemetry = amp_telemetry or ampsafe.AmpTelemetry(config)
         self.sdr_state = sdr_state or ampsafe.SdrState(self.state_dir,
                                                        ampsafe.tool_lock_path(self.cfg["amp_safe"]))
@@ -381,7 +388,8 @@ class Runner:
         out = {"active": True, "collection": run.name, "directory": run.directory,
                "pid": check.proc.pid if checking else proc.pid if proc is not None and not run.radar_over else None,
                "recording": run.started.is_set(), "chunks_closed": run.chunks_closed,
-               "writing": run.open_file, "flags": list(run.flags), "usb_speed_mbps": run.usb_speed}
+               "writing": run.open_file, "flags": list(run.flags), "usb_speed_mbps": run.usb_speed,
+               "time_base": run.timing["time_base"] if run.timing is not None else None}
         if run.stdout_log is not None:
             out["log"] = run.stdout_log.snapshot()
         if checking:
@@ -579,7 +587,8 @@ class Runner:
         # 3. The derived config: what the radar reads. Checked again as written.
         config_path = os.path.join(run.directory, "config.yaml")
         try:
-            derived = limits.derive(config, os.path.relpath(run.directory, orca), per_file)
+            derived = limits.derive(config, os.path.relpath(run.directory, orca), per_file,
+                                    pps_time=bool(cfg["pps"]["enabled"]))
             coll.write_durable(os.path.join(run.directory, "config_requested.yaml"), requested)
             coll.write_durable(config_path, limits.dump(derived))
             written = limits.load_file(config_path)
@@ -646,7 +655,10 @@ class Runner:
 
     def _on_line(self, run, radar_cwd, line, now):
         run.tail.append(line[:300])
-        if line.startswith(self.cfg["orca"]["start_line"]):
+        if line.startswith(timing.PREFIX):
+            if run.timing is not None:
+                timing.parse(run.timing, line)
+        elif line.startswith(self.cfg["orca"]["start_line"]):
             run.started_at = now
             run.started.set()
         elif not run.started.is_set() and line.startswith(RATE_WARNING) and " rate " in line:
@@ -707,6 +719,12 @@ class Runner:
         if error:
             run.launching = False
             return run.fail("state", f"cannot record that the SDR state is unknown: {error}")
+        if run.parent is None:
+            try:
+                synced = self._clock_synced()
+            except Exception:
+                synced = None
+            run.timing = timing.new(self.cfg["pps"]["enabled"], synced)
         try:
             proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, start_new_session=True, env=self._env())
@@ -775,11 +793,14 @@ class Runner:
             if started:
                 if not announced and usb_checked:
                     announced = True
+                    for flag in timing.settle(run.timing):      # its lines come before the start line
+                        self.add_flag(flag)
                     run.meta.data["recording_started"] = coll.stamp(self._wall)
                     run.meta.data["flags"] = list(run.flags)
                     run.meta.data["usb_speed_mbps"] = run.usb_speed
+                    run.meta.data["timing"] = dict(run.timing)
                     run.meta.write()
-                    self.post("started", {})
+                    self.post("started", {"collection": run.name, "timing": dict(run.timing)})
             elif now >= start_deadline:
                 run.fail("start_timeout", f"the radar did not report {orca_cfg['start_line']} within "
                                           f"{orca_cfg['start_timeout_s']:g} s")
@@ -975,6 +996,8 @@ class Runner:
                     run.meta.add_flag("no_raw_gps")
             except Exception:           # the end of the collection is written whatever happens here
                 log.exception("internal error in the raw GPS log's summary")
+        if run.timing is not None:
+            run.meta.data["timing"] = dict(run.timing)      # with the last PPS edge that the radar reported
         if run.failure:
             how = "failed"
         elif not run.launched:

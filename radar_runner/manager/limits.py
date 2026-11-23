@@ -369,6 +369,11 @@ def check(config, limits):
             return (f"DEVICE.clk_ref is {value}, must be one of {', '.join(map(str, limits['clk_refs']))}"
                     + (" (gpsdo makes ORCA open and reconfigure the GPS receiver)" if value == "gpsdo" else ""))
 
+    def pps():
+        sec = config.get("DEVICE")
+        if isinstance(sec, dict) and PPS_KEY in sec:
+            _boolean(config, "DEVICE", PPS_KEY)         # the radar reads it as true or false, or does not start
+
     def formats():
         sec = config.get("DEVICE")
         value = sec.get("cpu_format", "fc32") if isinstance(sec, dict) else "fc32"
@@ -389,7 +394,7 @@ def check(config, limits):
             _text(config, section, key)
 
     for fn in (amp_pin, amp_low, bank, gain, channels, transmit, rates, clock_rate, chirp_fits, duty, window, band, clock,
-               formats, pulses, files):
+               pps, formats, pulses, files):
         rule(fn)
     return problems
 
@@ -421,6 +426,9 @@ def check_output(config, orca_dir, data_root):
 # ------------------------------------------------------------ per-collection config
 
 CHIRP_FILE, DATA_FILE, GPS_FILE = "chirp.bin", "rx_samps.bin", "gps_log.txt"
+# DEVICE.pps_time (docs/orca-proposals/0004): the SDR's time is set at a PPS edge, the clock source
+# stays as DEVICE.clk_ref says. An ORCA without the patch ignores the key.
+PPS_KEY = "pps_time"
 
 
 def record_bytes(config):
@@ -449,8 +457,11 @@ def pulses_per_file(config, chunk_bytes, chunk_max_s):
     return min(records * presums, 2**31 - 1 - presums)                  # the radar reads it as an int
 
 
-def derive(config, output_dir, max_chirps_per_file):
+def derive(config, output_dir, max_chirps_per_file, pps_time=False):
     """The config for one collection: the requested one, writing in chunks into `output_dir`.
+
+    DEVICE.pps_time is the manager's (manager.pps.enabled): written as true if
+    `pps_time`, and removed otherwise, whatever the requested config says.
 
     `output_dir` must be the collection directory as a path relative to the
     ORCA checkout: both the radar and the chirp generator resolve it from
@@ -476,6 +487,10 @@ def derive(config, output_dir, max_chirps_per_file):
     out["FILES"]["save_loc"] = DATA_FILE
     out["FILES"]["gps_loc"] = GPS_FILE
     out["FILES"]["max_chirps_per_file"] = int(max_chirps_per_file)
+    if pps_time:
+        out["DEVICE"][PPS_KEY] = True
+    else:
+        out["DEVICE"].pop(PPS_KEY, None)
     if isinstance(out.get("GENERATE"), dict) and "show_plot" in out["GENERATE"]:
         out["GENERATE"]["show_plot"] = False    # a plot window would block the chirp generator
     return out
