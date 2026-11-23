@@ -12,7 +12,7 @@ import time
 import pytest
 import yaml
 
-from web_rig import BOOT_NOW, Rig, raw, request
+from web_rig import Rig, raw, request
 from radar_runner.common import status as S
 from radar_runner.common.sdnotify import Notifier
 from radar_runner.web.service import Web

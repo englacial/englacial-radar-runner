@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from web_rig import BOOT_NOW, FRESH, HOSTILE, Rig, manager_status
+from web_rig import BOOT_NOW, HOSTILE, Rig, manager_status
 from radar_runner.web import colls, files
 
 C1 = "b00007_s001_20261120T000000Z"

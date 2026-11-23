@@ -10,7 +10,7 @@ import time
 import pytest
 import yaml
 
-from preview_rig import BOOT_NOW, BOOT_OLD, CONFIG, RECORD, SAMPLES, Rig, record, tree
+from preview_rig import BOOT_OLD, CONFIG, RECORD, SAMPLES, Rig, record, tree
 from test_preview_records import read_png
 from radar_runner.common import status as S
 from radar_runner.preview import image, records

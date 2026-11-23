@@ -4,7 +4,6 @@ installed services, the real status files, the data drive or the network."""
 import copy
 import http.client
 import json
-import os
 import socket
 import threading
 

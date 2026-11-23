@@ -20,7 +20,6 @@ Only the logs of the current boot are used (the boot directory's .boot_id):
 plots can say how old their newest row is.
 """
 import os
-import re
 
 from . import files
 from ..telemetry.csvlog import MARKER, _BOOT_DIR, _NAME

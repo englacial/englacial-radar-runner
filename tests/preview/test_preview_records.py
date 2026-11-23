@@ -8,7 +8,7 @@ import zlib
 
 import pytest
 
-from preview_rig import BOOT_NOW, CHIRP, CONFIG, RECORD, SAMPLES, Rig, chirp, record, to_bytes
+from preview_rig import CHIRP, CONFIG, RECORD, SAMPLES, Rig, chirp, record, to_bytes
 from radar_runner.preview import dsp, image, records
 
 C1 = "b00007_s001_20261120T000000Z"
