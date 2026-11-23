@@ -111,13 +111,14 @@ def test_an_error_inside_the_application_is_a_plain_500_without_details(rig, mon
 
 def test_only_so_many_requests_at_a_time_and_the_rest_are_closed_at_once(rig):
     server = rig.serve(max_connections=3, timeout_s=30.0)
+    threads = threading.active_count()          # other tests' threads included
     idle = [socket.create_connection(("127.0.0.1", server.server_address[1])) for _ in range(3)]
     try:
         assert wait(lambda: server.end_overdue()[0] == 3)
         started = time.monotonic()
         assert raw(server, b"GET / HTTP/1.0\r\n\r\n") == b""        # closed, unanswered
         assert time.monotonic() - started < 1.0 and server.counters["refused_busy"] == 1
-        assert threading.active_count() < 12
+        assert threading.active_count() <= threads + 3       # one per request being served, none for the refused
         idle[0].close()
         assert wait(lambda: server.end_overdue()[0] == 2)
         assert request(server, "GET", "/")[0] == 200
