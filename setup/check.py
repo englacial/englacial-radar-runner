@@ -329,13 +329,23 @@ def _(name):
 section("Storage")
 
 
+def fstab_source(spec):
+    """The source field of an fstab line as mount reads it: (tag, value), with \\040-style escapes decoded
+    and quotes around the value removed. LABEL="my\\040data" is the label 'my data'."""
+    by, _, value = spec.partition("=")
+    value = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), value)
+    if value[:1] in ("'", '"') and value[0] in value[1:]:
+        value = value[1:value.rindex(value[0])]
+    return by, value
+
+
 def nvme_fstab_findings(spec, device, uuid, label, cached_label, others):
     """Would the /etc/fstab line's source `spec` mount the drive that is at /mnt/nvme now? `label` is the
     filesystem's own label (None if unreadable), `cached_label` udev's, which e2label on a mounted drive
     does not update; `others`: {device: label} of the other devices, from udev's cache.
     Returns (status, name, observed) items."""
     name = "NVMe fstab line names the mounted drive"
-    by, _, value = spec.partition("=")
+    by, value = fstab_source(spec)
     if by == "LABEL" and label is None:
         found = [(SKIP, name, f"{spec}: the label of the filesystem at /mnt/nvme cannot be read")]
     elif by in ("LABEL", "UUID"):
@@ -343,7 +353,7 @@ def nvme_fstab_findings(spec, device, uuid, label, cached_label, others):
         meant = [d for d, other in others.items() if other == value] if by == "LABEL" else []
         if meant:       # setup.sh refuses to change such a line
             fix = f"{spec} is another drive that is present, {', '.join(meant)}; decide by hand which one belongs here"
-        elif by == "LABEL":
+        elif by == "LABEL" and spec == f"LABEL={value}":      # setup.sh refuses a quoted or escaped line too
             fix = "sudo setup/setup.sh --nvme-by-label corrects it"
         else:
             fix = "correct the line by hand"
@@ -385,7 +395,7 @@ def _(name):
     spec, options = lines[0][0], lines[0][3].split(",")
     check("NVMe fstab line has nofail", "nofail" in options, ",".join(options),
           "nofail, so that a missing drive cannot stop the boot")
-    by = spec.split("=")[0]
+    by = fstab_source(spec)[0]
     report(INFO, "NVMe mounted by", f"{spec} ({'any drive with this label works' if by == 'LABEL' else 'only this one drive; optional: setup.sh --nvme-by-label'})")
     if not (rc == 0 and text):
         report(SKIP, "NVMe fstab line names the mounted drive", "nothing is mounted at /mnt/nvme")
@@ -396,7 +406,9 @@ def _(name):
         label = None
     device = out("findmnt", "-n", "-o", "SOURCE", "/mnt/nvme")
     rows = [row.split(" ", 1) for row in out("lsblk", "-rpno", "NAME,LABEL").split("\n")]
-    others = {row[0]: row[1] for row in rows if len(row) == 2 and row[1] and row[0] != device}
+    # lsblk -r writes a space in a label as \x20.
+    others = {row[0]: re.sub(r"\\x([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), row[1])
+              for row in rows if len(row) == 2 and row[1] and row[0] != device}
     for finding in nvme_fstab_findings(spec, device, out("findmnt", "-n", "-o", "UUID", "/mnt/nvme"), label,
                                        out("findmnt", "-n", "-o", "LABEL", "/mnt/nvme"), others):
         report(*finding)

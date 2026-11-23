@@ -722,7 +722,10 @@ relying on it.
   use another label first: `sudo e2label /dev/nvme0n1p1 radar-data`, then run
   the script; that order works. A `LABEL=` line that names a label the
   mounted drive does not have is corrected the same way; one that matches is
-  left alone.
+  left alone. The script writes plain labels only (letters, digits, `_`, `.`, `-`)
+  and refuses a line whose source is written with quotes or escapes
+  (`LABEL="radar-data"`, `LABEL=my\040data`): write that line plainly by hand
+  first. `setup/check.py` reads such a line as mount does.
 - **Why:** any drive with the right label then works as a replacement.
 - **Label cache:** `e2label` on a mounted drive sets the label through an
   ioctl, and udev is not told, so `lsblk`, `findmnt -o LABEL` and

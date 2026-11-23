@@ -990,6 +990,11 @@ optional_nvme_by_label() {
         UUID=*|LABEL=*) ;;
         *) die "the $mnt line in /etc/fstab starts with $spec; expected UUID=... or LABEL=..." ;;
     esac
+    # mount also reads LABEL="radar-data" and LABEL=radar\040data. This script writes plain values only and
+    # compares the line as text, so such a line is not judged here.
+    case "$spec" in
+        *[\"\'\\]*) die "the $mnt line in /etc/fstab writes its source with quotes or escapes ($spec); this script only reads plain values. Write it plainly by hand (for example LABEL=radar-data) and run this again" ;;
+    esac
     case ",$opts," in
         *,nofail,*) ;;
         *) die "the $mnt line in /etc/fstab has no 'nofail' option; not touching it" ;;
