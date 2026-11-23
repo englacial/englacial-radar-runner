@@ -63,9 +63,8 @@ Not done:
 - The HIL fixture named in `HARDWARE_CONFIG.md` is not updated for this chain.
 - A fixed VVA divider in place of the potentiometer, if the gain is to be locked like the first
   unit's.
-- This unit's SSH key is refused by GitHub, so `git fetch` fails: it is not confirmed that
-  46d6362 and ORCA 9daf78f are the latest pushed. Nothing from this setup is committed
-  (`HARDWARE_CONFIG.md` edits, `docs/units/englacial-radar-2/`, `hardware_reference/`).
+- This unit's SSH key for GitHub has a passphrase, on purpose: only the user fetches and pushes.
+  Commits made here stay local until then.
 
 ## Problems met during setup
 
