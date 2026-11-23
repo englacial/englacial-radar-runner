@@ -420,6 +420,7 @@ alerts:
     pi_temp_c: 80.0
     power_warning_s: 30.0     # a warning of the power service
     clear_s: 60.0             # gone for this long: "cleared"
+    offload_stalled_s: 10800.0  # offload: files pending, the bucket answering, and nothing offloaded for this long (3 h)
   error_rate_warn: 0.05       # a run whose ORCA error count (late commands) is above this fraction of its pulses
   disk:
     free_gb_levels: [200.0, 100.0, 50.0, 25.0]   # data drive: one alert at each; the last one is high priority
@@ -429,3 +430,41 @@ alerts:
     watcher_file: "-"         # "-" = watcher.events_file in paths.state_dir
     manager_file: "-"         # "-" = manager.events.file
     max_read_kb: 256          # read from each file per round at most
+
+# -----------------------------------------------------------------------------
+# Offload to a cloud bucket with rclone (radar_runner/offload/README.md). It
+# reads the data and adds to the bucket; it never deletes or changes a file,
+# here or there.
+offload:
+  enabled: false              # false: the service runs, says "disabled" and does nothing.
+                              # Set true in /etc/radar-runner/local.yaml once the unit's bench tests are done
+  loop_interval_s: 1.0        # how often offload.json is rewritten
+  data_root: /mnt/nvme/radar-runner   # its collections/ and telemetry/ are offloaded
+  data_mount: /mnt/nvme       # must be a mount point ("-": no check)
+  record_file: "-"            # the record of what is offloaded; "-" = <data_root>/offload/offloaded.txt
+  # Where it goes: <remote>/<path_prefix>/<unit_name>/collections/... and .../telemetry/...
+  remote: "-"                 # "-" = the bucket offload.gcs.bucket; else any rclone remote or a directory (bench tests)
+  path_prefix: ""             # a path inside the bucket in front of the unit name; "" = none
+  unit_name: "-"              # "-" = the host name
+  order: newest               # newest: the last boot and its last collection first, so that what the radar does
+                              # now can be looked at from home; oldest: in the order of recording
+  bwlimit: "2M"               # rclone --bwlimit: bytes per second with a suffix (2M = 2 MiB/s = 17 Mbit/s)
+  while_recording: true       # false: no transfer while the radar manager is starting or running the radar
+                              # (a transfer under way is ended and the file sent again later)
+  settle_s: 60.0              # a file must have been unchanged this long, as this service sees it
+  scan_interval_s: 30.0       # how often the data directories are looked through
+  link_check_interval_s: 300.0   # with nothing to upload: one listing request this often, for the link log; 0 = never
+  retry_s: 30.0               # wait after a failure; doubles with every further one, up to:
+  retry_max_s: 900.0
+  rclone:
+    command: /usr/bin/rclone
+    connect_timeout_s: 30.0   # rclone --contimeout
+    io_timeout_s: 120.0       # rclone --timeout: a transfer with no bytes moving for this long is given up
+    low_level_retries: 3      # rclone --low-level-retries: of one request, inside one run
+    list_timeout_s: 300.0     # a listing is stopped after this
+    upload_timeout_s: 21600.0 # an upload is stopped after this (6 h) and starts again later
+    extra_args: []            # added to every rclone command line
+  # bucket and credentials_file belong in /etc/radar-runner/secrets.yaml. "-" = not set: nothing is offloaded.
+  gcs:
+    bucket: "-"               # the bucket's name
+    credentials_file: "-"     # the service account's JSON key (root:englacial, mode 0640)
