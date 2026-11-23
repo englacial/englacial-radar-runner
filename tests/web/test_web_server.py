@@ -186,6 +186,12 @@ def test_fifty_clients_at_once_are_all_answered_or_closed_and_none_is_left(rig):
 
 # ---------------------------------------------------------------- the service
 
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def service(rig, **web):
     cfg = rig.config()
     cfg["web"].update(web)
@@ -198,8 +204,9 @@ def test_the_service_listens_and_publishes_its_status(rig):
         data = web.tick()
         assert data["state"] == "listening" and data["enabled"] is True and list(data["listening"]) == ["127.0.0.1"]
         assert request(web.servers["127.0.0.1"], "GET", "/")[0] == 200
+        assert wait(lambda: web.tick()["serving"] == 0)     # the answer is out a moment before its thread is done
         data = web.tick()
-        assert data["counters"]["requests"] == 1 and data["pages_built"] == {"status": 1} and data["serving"] == 0
+        assert data["counters"]["requests"] == 1 and data["pages_built"] == {"status": 1}
     finally:
         web.cleanup()
     assert json.loads((rig.run_dir / "web.json").read_text())["state"] == "stopped"
@@ -229,6 +236,27 @@ def test_an_address_that_cannot_be_used_is_reported_and_tried_again_and_the_othe
         assert request(web.servers["127.0.0.1"], "GET", "/")[0] == 200
     finally:
         taken.close()
+        web.cleanup()
+
+
+def test_ipv4_and_ipv6_addresses_each_get_their_own_socket_on_the_same_port(rig):
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except OSError:
+        pytest.skip("no IPv6 on this host")
+    port = free_port()
+    web = service(rig, listen=["127.0.0.1", "::1"], port=port)
+    try:
+        data = web.tick()
+        assert data["state"] == "listening" and data["listening"] == {"127.0.0.1": port, "::1": port}
+        for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with socket.socket(family) as s:
+                s.settimeout(5.0)
+                s.connect((host, port))
+                s.sendall(b"GET /api/status.json HTTP/1.0\r\n\r\n")
+                assert s.recv(100).startswith(b"HTTP/1.0 200")
+    finally:
         web.cleanup()
 
 
@@ -264,12 +292,6 @@ def test_the_service_never_writes_outside_its_status_file(rig):
 
 
 # ---------------------------------------------------------------- as a process
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
 
 def test_the_process_serves_the_page_publishes_its_status_and_stops_at_once_on_sigterm(tmp_path):
     rig = Rig(tmp_path)
