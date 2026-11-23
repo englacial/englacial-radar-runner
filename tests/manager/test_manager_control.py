@@ -153,7 +153,7 @@ def test_radarctl_uses_only_the_standard_library():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "no relative imports: it is run as a plain script"
             imported.add(node.module.split(".")[0])
-    assert imported <= {"argparse", "json", "os", "socket", "sys", "time"}
+    assert imported <= {"argparse", "json", "os", "select", "socket", "sys", "time"}
 
 
 # ------------------------------------------------------------------ event log

@@ -329,13 +329,15 @@ def test_check_script_rejects_unknown_options():
 
 # ---- check.py: gpsd's identification of the receiver (a pure function, taken from the source)
 
-def check_function(name):
+def check_function(name, *uses):
+    """The function `name` of check.py, with the functions `uses` that it calls."""
     import ast
+    import re
     with open(os.path.join(REPO, "setup", "check.py")) as f:
         tree = ast.parse(f.read())
-    wanted = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name]
-    assert len(wanted) == 1
-    scope = {"PASS": "PASS", "FAIL": "FAIL", "SKIP": "SKIP", "INFO": "INFO"}
+    wanted = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in (name, *uses)]
+    assert len(wanted) == 1 + len(uses)
+    scope = {"PASS": "PASS", "FAIL": "FAIL", "SKIP": "SKIP", "INFO": "INFO", "re": re}
     exec(compile(ast.Module(body=wanted, type_ignores=[]), "check.py", "exec"), scope)
     return scope[name]
 
@@ -370,7 +372,7 @@ UUID_NVME, DEV = "4803c5eb-0612-4afa-a67b-1ad14c085f79", "/dev/nvme0n1p1"
 
 def nvme_findings(spec, label="radar-data", cached="radar-data", others=None):
     """check.py's findings for the /mnt/nvme line `spec`; `others`: the other devices' labels in udev's cache."""
-    found = check_function("nvme_fstab_findings")(spec, DEV, UUID_NVME, label, cached, others or {})
+    found = check_function("nvme_fstab_findings", "fstab_source")(spec, DEV, UUID_NVME, label, cached, others or {})
     return {name: (status, text) for status, name, text in found}
 
 
@@ -407,6 +409,31 @@ def test_check_does_not_promise_a_correction_that_setup_refuses():
     status, text = nvme_findings("LABEL=radar-data", label="spare", cached="spare",
                                  others={"/dev/sda1": "radar-data"})["NVMe fstab line names the mounted drive"]
     assert status == "FAIL" and "/dev/sda1" in text and "corrects it" not in text
+
+
+@pytest.mark.parametrize("spec, value", [
+    ("LABEL=radar-data", "radar-data"), ('LABEL="radar-data"', "radar-data"), ("LABEL='radar-data'", "radar-data"),
+    ("LABEL=my\\040data", "my data"), ('LABEL="my\\040data"', "my data"), ("LABEL=a\\134b", "a\\b"),
+    ('LABEL="open', '"open'), ("LABEL=", ""), ("LABEL=a\\04", "a\\04"),
+])
+def test_check_reads_a_quoted_or_escaped_fstab_source_as_mount_does(spec, value):
+    assert check_function("fstab_source")(spec) == ("LABEL", value)
+
+
+def test_check_compares_a_quoted_or_escaped_label_by_its_value():
+    name = "NVMe fstab line names the mounted drive"
+    for spec in ('LABEL="radar-data"', "LABEL='radar-data'", "LABEL=radar\\055data"):
+        found = nvme_findings(spec, others={"/dev/sda1": "x"})
+        assert found[name] == ("PASS", spec), spec
+        assert found["NVMe fstab label unique"] == ("PASS", f"{spec} is on {DEV}")
+    assert nvme_findings("LABEL=my\\040data", label="my data", cached="my data")[name][0] == "PASS"
+    # Another present drive has the label that the quoted line names.
+    found = nvme_findings('LABEL="my\\040data"', others={"/dev/sda1": "my data"})
+    assert found[name][0] == "FAIL" and "/dev/sda1" in found[name][1]
+    # setup.sh refuses a quoted or escaped line, so the correction is not promised for one.
+    status, text = nvme_findings('LABEL="orca-hil"')[name]
+    assert status == "FAIL" and "corrects it" not in text and "correct the line by hand" in text
+    assert "corrects it" in nvme_findings("LABEL=orca-hil")[name][1]
 
 
 def test_fs_label_reads_the_filesystem_itself():

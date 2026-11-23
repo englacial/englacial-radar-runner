@@ -369,7 +369,10 @@ def test_the_data_drive_gone_during_the_check_is_a_failed_start(env, events, che
         assert time.monotonic() < deadline
         time.sleep(0.02)
     import shutil
-    shutil.rmtree(env.collection_dir())
+    directory = env.collection_dir()
+    while os.path.exists(directory):        # the manager may put a file there meanwhile: again until all is gone
+        shutil.rmtree(directory, ignore_errors=True)
+        assert time.monotonic() < deadline
     info = events.wait("ended")
     assert info["kind"] == "directory" and not info["fatal"] and not info["launched"]
 

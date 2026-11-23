@@ -60,7 +60,7 @@ REPO = os.path.dirname(HERE)
 sys.path[:0] = [HERE, REPO]
 # Everything this program needs is imported now: the checkout changes underneath it later.
 import uvlock  # noqa: E402
-from radar_runner.common import status as status_files  # noqa: E402  (standard library only)
+from radar_runner.common import cli, status as status_files  # noqa: E402  (standard library only)
 
 TELEMETRY, WATCHER = "radar-telemetry.service", "radar-watcher.service"
 MANAGER, ALERTS = "radar-manager.service", "radar-alerts.service"
@@ -867,4 +867,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    cli.run(main)

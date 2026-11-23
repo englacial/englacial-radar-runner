@@ -19,6 +19,7 @@ import secrets
 import sys
 import time
 
+from ..common import cli
 from ..common import config as config_module
 from ..common import status as status_files
 from . import logic as L
@@ -160,4 +161,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    cli.run(main)

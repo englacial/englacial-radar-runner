@@ -22,6 +22,7 @@ import argparse
 import json
 import sys
 
+from ..common import cli
 from ..common import config as config_module
 from ..common import status as status_files
 from . import files, record as record_module
@@ -152,4 +153,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    cli.run(main)

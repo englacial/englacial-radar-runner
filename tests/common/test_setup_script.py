@@ -463,6 +463,20 @@ def test_nvme_by_label_refuses_unexpected_fstab(with_fstab, fstab, message):
     assert with_fstab.path("/etc/fstab").read_text() == fstab
 
 
+@pytest.mark.parametrize("source", ['LABEL="radar-data"', "LABEL='radar-data'", "LABEL=radar\\055data",
+                                    "LABEL=my\\040data", f'UUID="{UUID}"'])
+def test_nvme_by_label_refuses_a_quoted_or_escaped_line(with_fstab, source):
+    # mount reads these; the script compares the line as text and leaves such a line to the user.
+    fstab = FSTAB.replace(f"UUID={UUID}", source)
+    with_fstab.path("/etc/fstab").write_text(fstab)
+    for args in (["--nvme-by-label", "--dry-run"], ["--nvme-by-label"]):
+        r = with_fstab.run(*args)
+        assert r.returncode == 1 and "with quotes or escapes" in r.stderr and source in r.stderr
+        assert "Write it plainly by hand" in r.stderr
+    assert with_fstab.path("/etc/fstab").read_text() == fstab
+    assert not with_fstab.path("/etc/fstab.before-radar-runner").exists()
+
+
 def relabelled_while_mounted(system):
     """e2label on the mounted drive: the filesystem has the new label, udev's cache the old one."""
     system.set(nvme_label="orca-hil", nvme_fs_label="radar-data")
