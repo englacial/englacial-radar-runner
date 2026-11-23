@@ -380,9 +380,15 @@ Settings that cannot work (a storm window under a minute, a timeout longer
 than the watchdog allows, ...) are replaced by the defaults and listed in
 `config_warnings` in the status file. Restart the service after a change.
 
-The `offload` section that the secrets file already has belongs to stage 9:
-the config loader passes over it without a warning and nothing uses it yet
-(`RESERVED` in `radar_runner/common/config.py`).
+The offload service (`radar_runner/offload/README.md`) is read like the others,
+from `/run/radar-runner/user/offload.json`, for three things only: one line in
+the boot summary; the condition `offload_stalled` (files pending, the bucket
+answering, nothing offloaded for `conditions.offload_stalled_s`, 3 h); and the
+condition `offload_conflict` (the bucket holds a different object under a
+file's name, or a file changed after it was offloaded). An offload that is
+disabled, not configured, offline or not installed raises no alert and never
+holds the summary back. The free space on the data drive has its own alerts
+(`disk.free_gb_levels`); the offload adds none.
 
 By hand, with its files somewhere else and the stand-in server:
 

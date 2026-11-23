@@ -238,13 +238,15 @@ def test_the_secrets_belong_in_the_secrets_file_only():
         {"server": "-", "topic": "-", "token": "-"}
 
 
-def test_the_offload_section_of_the_secrets_file_is_accepted_and_not_used(tmp_path):
+def test_the_offload_section_of_the_secrets_file_is_read_beside_the_alerts_section(tmp_path):
     secrets = tmp_path / "secrets.yaml"
     secrets.write_text("alerts:\n  ntfy: {server: 'https://ntfy.example', topic: t1, token: tk_x}\n"
                        "offload:\n  gcs: {bucket: b, credentials_file: /etc/radar-runner/gcs.json}\n")
     secrets.chmod(0o640)
     config, warnings = C.load(local_file=None, secrets_file=str(secrets))
-    assert warnings == [] and "offload" not in config
+    assert warnings == []
+    assert config["offload"]["gcs"] == {"bucket": "b", "credentials_file": "/etc/radar-runner/gcs.json"}
+    assert config["offload"]["enabled"] is False        # the secrets name the bucket; they do not switch it on
     assert config["alerts"]["ntfy"]["topic"] == "t1"
     secrets.write_text("alerts:\n  ntfy: {topic: 5, colour: red}\n")
     _, warnings = C.load(local_file=None, secrets_file=str(secrets))
