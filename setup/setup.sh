@@ -18,9 +18,10 @@
 # change is switching off its automatic self-update. Changes to logind and
 # journald take effect at the next reboot.
 #
-# One step installs packages (the last one, so that everything else is done
+# The last two steps install packages (last, so that everything else is done
 # when there is no internet): chrony and fake-hwclock, which replace
-# systemd-timesyncd. It refuses if apt would remove or upgrade anything else,
+# systemd-timesyncd, and rclone for the offload service (a failure there is
+# reported and stops nothing). It refuses if apt would remove or upgrade anything else,
 # and puts systemd-timesyncd back if chrony cannot be made to run. That step
 # restarts chrony when its settings change, and the gpsd step restarts gpsd
 # when it is not running the command line of its drop-in.
@@ -663,32 +664,16 @@ alerts_put_unit() {
     return 1
 }
 
-# (m) The alerts service (stage 5): its unit and the alertctl command. It only
-# reads what the other services publish, so it is enabled and started like the
-# telemetry service; a running one is never restarted or stopped. Its files go
-# in /var/lib/radar-runner/user and /run/radar-runner/user (item 1). It is an
-# observer: nothing in this step stops the setup; a problem is reported and the
-# remaining steps run.
-step_alerts_service() {
-    step "Alerts service unit and alertctl"
-    local unit=/etc/systemd/system/radar-alerts.service link=/usr/local/bin/alertctl
-    local target=$UNIT_REPO/bin/alertctl enabled active have
-    if [ "$REPO" != "$UNIT_REPO" ] && [ -z "$DESTDIR" ]; then
-        note "NOT INSTALLED: the unit file expects this repository at $UNIT_REPO, but it is at $REPO"
-        return 0
-    fi
-    if [ -z "$DESTDIR" ] && [ ! -x "$REPO/.venv/bin/python" ]; then
-        note "NOT INSTALLED: the Python environment is missing: run setup/build_venv.sh as $SERVICE_USER first"
-        return 0
-    fi
-    if [ -e "$DESTDIR/etc/radar-runner/secrets.yaml" ]; then
-        ok "/etc/radar-runner/secrets.yaml is there (alerts.ntfy: server, topic, token; not read here)"
-    else
-        note "/etc/radar-runner/secrets.yaml is missing: alerts are queued but not sent until it has"
-        note "alerts: ntfy: {server, topic, token} (radar_runner/alerts/README.md)"
-    fi
-    if ! alerts_put_unit "$REPO/systemd/radar-alerts.service" "$unit"; then
-        note "the alerts service is left as it is; the remaining steps run"
+# The unit and the command of a service that only observes (alerts, offload):
+# installed, enabled and started without waiting; a running one is never
+# restarted or stopped. Nothing here stops the setup: a problem is reported and
+# the remaining steps run.   observer_service NAME COMMAND "note for the first start"
+observer_service() {
+    local name=$1 ctl=$2 first_note=$3
+    local unit=/etc/systemd/system/radar-$name.service link=/usr/local/bin/$ctl
+    local target=$UNIT_REPO/bin/$ctl enabled active have
+    if ! alerts_put_unit "$REPO/systemd/radar-$name.service" "$unit"; then
+        note "the $name service is left as it is; the remaining steps run"
         return 0
     fi
     [ "$CHANGED" -eq 0 ] || RELOAD_NEEDED=1
@@ -707,24 +692,24 @@ step_alerts_service() {
             fi
         fi
     fi
-    enabled=$(systemctl is-enabled radar-alerts.service 2>/dev/null || true)
-    active=$(systemctl is-active radar-alerts.service 2>/dev/null || true)
+    enabled=$(systemctl is-enabled "radar-$name.service" 2>/dev/null || true)
+    active=$(systemctl is-active "radar-$name.service" 2>/dev/null || true)
     if [ "$CHANGED" -eq 1 ] && [ "$active" = active ]; then
-        note "the running service keeps the old unit until it is restarted: systemctl restart radar-alerts"
+        note "the running service keeps the old unit until it is restarted: systemctl restart radar-$name"
     fi
     case "$enabled" in
         enabled)
             if [ "$active" = active ]; then
-                ok "radar-alerts.service is enabled and running (not restarted)"
+                ok "radar-$name.service is enabled and running (not restarted)"
             else
-                note "radar-alerts.service is enabled but ${active:-not running}: left as it is."
-                note "to start it: systemctl start radar-alerts"
+                note "radar-$name.service is enabled but ${active:-not running}: left as it is."
+                note "to start it: systemctl start radar-$name"
             fi ;;
         masked)
-            note "radar-alerts.service is masked: left as it is" ;;
+            note "radar-$name.service is masked: left as it is" ;;
         *)
-            log "           radar-alerts.service is ${enabled:-not enabled}, ${active:-not running}"
-            note "once started it sends a boot summary to ntfy (at 3 minutes of uptime, or at once if later)"
+            log "           radar-$name.service is ${enabled:-not enabled}, ${active:-not running}"
+            note "$first_note"
             if [ "$RELOAD_NEEDED" -eq 1 ]; then
                 change "run: systemctl daemon-reload"
                 if [ "$DRY_RUN" -eq 1 ] || systemctl daemon-reload; then
@@ -734,15 +719,71 @@ step_alerts_service() {
                 fi
             fi
             # Enabled, then started without waiting for it; a failure of either is reported, not fatal.
-            change "run: systemctl enable radar-alerts.service"
-            if [ "$DRY_RUN" -eq 0 ] && ! systemctl enable radar-alerts.service; then
-                note "FAILED: systemctl enable radar-alerts.service (setup goes on; see systemctl status radar-alerts)"
+            change "run: systemctl enable radar-$name.service"
+            if [ "$DRY_RUN" -eq 0 ] && ! systemctl enable "radar-$name.service"; then
+                note "FAILED: systemctl enable radar-$name.service (setup goes on; see systemctl status radar-$name)"
             fi
-            change "run: systemctl start --no-block radar-alerts.service"
-            if [ "$DRY_RUN" -eq 0 ] && ! systemctl start --no-block radar-alerts.service; then
-                note "FAILED: systemctl start radar-alerts.service (setup goes on; see journalctl -u radar-alerts)"
+            change "run: systemctl start --no-block radar-$name.service"
+            if [ "$DRY_RUN" -eq 0 ] && ! systemctl start --no-block "radar-$name.service"; then
+                note "FAILED: systemctl start radar-$name.service (setup goes on; see journalctl -u radar-$name)"
             fi ;;
     esac
+}
+
+observer_ready() {      # the checks shared by the observers' steps; 1 with a note if the unit cannot be installed
+    if [ "$REPO" != "$UNIT_REPO" ] && [ -z "$DESTDIR" ]; then
+        note "NOT INSTALLED: the unit file expects this repository at $UNIT_REPO, but it is at $REPO"
+        return 1
+    fi
+    if [ -z "$DESTDIR" ] && [ ! -x "$REPO/.venv/bin/python" ]; then
+        note "NOT INSTALLED: the Python environment is missing: run setup/build_venv.sh as $SERVICE_USER first"
+        return 1
+    fi
+}
+
+# (m) The alerts service (stage 5): its unit and the alertctl command. It only
+# reads what the other services publish, so it is enabled and started like the
+# telemetry service; a running one is never restarted or stopped. Its files go
+# in /var/lib/radar-runner/user and /run/radar-runner/user (item 1). It is an
+# observer: nothing in this step stops the setup; a problem is reported and the
+# remaining steps run.
+step_alerts_service() {
+    step "Alerts service unit and alertctl"
+    observer_ready || return 0
+    if [ -e "$DESTDIR/etc/radar-runner/secrets.yaml" ]; then
+        ok "/etc/radar-runner/secrets.yaml is there (alerts.ntfy: server, topic, token; not read here)"
+    else
+        note "/etc/radar-runner/secrets.yaml is missing: alerts are queued but not sent until it has"
+        note "alerts: ntfy: {server, topic, token} (radar_runner/alerts/README.md)"
+    fi
+    observer_service alerts alertctl \
+        "once started it sends a boot summary to ntfy (at 3 minutes of uptime, or at once if later)"
+}
+
+# (n) The offload service (stage 9): its unit and the offloadctl command. It
+# reads the data drive and adds to the bucket; it is enabled and started like
+# the alerts service, and does nothing until offload.enabled is true in
+# /etc/radar-runner/local.yaml and the bucket and key are in secrets.yaml
+# (radar_runner/offload/README.md). rclone itself comes with the last step.
+step_offload_service() {
+    step "Offload service unit and offloadctl"
+    local key=$DESTDIR/etc/radar-runner/gcs-service-account.json have
+    observer_ready || return 0
+    if [ -e "$key" ]; then
+        # The services run as $SERVICE_USER: the key must be readable by that group and by nobody else.
+        have=$(stat -c '%a %U %G' "$key" 2>/dev/null || true)
+        if [ "$have" = "640 root $SERVICE_USER" ] || [ -n "$DESTDIR" ]; then
+            ok "/etc/radar-runner/gcs-service-account.json is there (${have:-?}; not read here)"
+        else
+            note "/etc/radar-runner/gcs-service-account.json is $have; the offload service needs it readable by"
+            note "$SERVICE_USER and nobody else: sudo chown root:$SERVICE_USER $key && sudo chmod 0640 $key"
+        fi
+    else
+        note "no /etc/radar-runner/gcs-service-account.json: the offload service idles until the key is there and"
+        note "secrets.yaml has offload: gcs: {bucket, credentials_file} (radar_runner/offload/README.md)"
+    fi
+    observer_service offload offloadctl \
+        "once started it idles (\"disabled\") until offload.enabled is true in /etc/radar-runner/local.yaml"
 }
 
 # (j) Time. chrony takes time from gpsd and, when the internet is up, from
@@ -849,6 +890,46 @@ step_time() {
         run systemctl start fake-hwclock-save.timer
     fi
     note "chrony's sources: chronyc sources   (GPS appears once gpsd has a position fix)"
+}
+
+# (o) rclone, for the offload service (stage 9): Ubuntu's package, the version in
+# setup/pins.toml. Needs the internet once. The offload service is an observer:
+# nothing here stops the setup, and without rclone the service says so and idles.
+step_rclone() {
+    step "rclone (for the offload service)"
+    local plan verb pkg rest bad=""
+    if installed rclone; then
+        ok "rclone is installed ($(dpkg-query -W -f='${Version}' rclone 2>/dev/null || true))"
+        return 0
+    fi
+    if ! plan=$(apt_get -s install --no-install-recommends rclone 2>&1); then
+        note "NOT INSTALLED: apt cannot work out how to install rclone (with internet: apt-get update, then setup again):"
+        tail -3 <<<"$plan" | sed 's/^/           /'
+        return 0
+    fi
+    while read -r verb pkg rest; do
+        case "$verb" in
+            Remv) bad="$bad remove:$pkg" ;;
+            Inst) case "$rest" in "["*) bad="$bad upgrade:$pkg" ;; esac
+                  log "           apt would install $pkg $(tr -d "()" <<<"${rest%% *}")" ;;
+        esac
+    done <<<"$plan"
+    if [ -n "$bad" ]; then
+        note "NOT INSTALLED: apt would do more than install rclone:$bad. Sort that out by hand first."
+        return 0
+    fi
+    change "run: apt-get install --no-install-recommends rclone"
+    [ "$DRY_RUN" -eq 0 ] || return 0
+    if ! apt_get -y --download-only install --no-install-recommends rclone 2>&1 | sed 's/^/           /'; then
+        note "NOT INSTALLED: cannot download rclone (no internet?). Nothing was changed; run setup again when online."
+        return 0
+    fi
+    apt_get -y install --no-install-recommends rclone 2>&1 | sed 's/^/           /' || true
+    if installed rclone; then
+        ok "rclone is installed ($(dpkg-query -W -f='${Version}' rclone 2>/dev/null || true)); setup/check.py compares the version"
+    else
+        note "NOT INSTALLED: apt-get install rclone failed (setup goes on). By hand: sudo apt-get install rclone"
+    fi
 }
 
 # ---------------------------------------------------------------- optional steps
@@ -978,9 +1059,11 @@ step_telemetry_service
 step_watcher_service
 step_manager
 step_alerts_service
+step_offload_service
 [ "$OPT_NVME" -eq 0 ] || optional_nvme_by_label
 [ "$OPT_HOLD" -eq 0 ] || optional_hold_packages
-step_time           # last: the only step that needs the internet
+step_time           # the last two: the only steps that need the internet
+step_rclone
 
 step "Finish"
 # Always, also when this run changed no file: an earlier run may have been

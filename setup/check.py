@@ -25,6 +25,7 @@ import json
 import os
 import pwd
 import re
+import stat
 import subprocess
 import sys
 import tomllib
@@ -1363,6 +1364,92 @@ def _(name):
     for problem in d.get("config_warnings") or []:
         if "alerts" in problem:
             report(FAIL, "alerts settings", problem)
+
+
+section("setup.sh: offload")
+
+
+@item("radar-offload.service unit file")
+def _(name):
+    mine = read(os.path.join(REPO, "systemd", "radar-offload.service"))
+    theirs = read("/etc/systemd/system/radar-offload.service")
+    check(name, theirs is not None and mine == theirs,
+          "not installed" if theirs is None else "identical to systemd/radar-offload.service" if mine == theirs
+          else "differs from systemd/radar-offload.service")
+    enabled, active = unit_state("radar-offload.service")
+    check("radar-offload.service", (enabled, active) == ("enabled", "active"), f"{enabled}, {active}", "enabled, active")
+    # An observer: no other unit may need it, so that its failure changes nothing else.
+    rc, text, err = run("systemctl", "show", "-p", "RequiredBy,RequisiteOf,BoundBy,WantedBy", "radar-offload.service")
+    if rc != 0:
+        raise Skip(f"systemctl show: {err or text}")
+    props = dict(line.split("=", 1) for line in text.split("\n") if "=" in line)
+    needed_by = [u for key in ("RequiredBy", "RequisiteOf", "BoundBy") for u in props.get(key, "").split()]
+    wanted_by = [u for u in props.get("WantedBy", "").split() if u != "multi-user.target"]
+    check("no other unit depends on radar-offload.service", not needed_by and not wanted_by,
+          ", ".join(needed_by + wanted_by) or "none", "none (multi-user.target only wants it)")
+
+
+@item("offloadctl command")
+def _(name):
+    link, target = "/usr/local/bin/offloadctl", os.path.join(REPO, "bin", "offloadctl")
+    real = os.path.realpath(link) if os.path.lexists(link) else None
+    check(name, real == os.path.realpath(target), f"{link} -> {real}" if real else f"{link} missing", target)
+
+
+@item("rclone package")
+def _(name):
+    pinned(name, package_version("rclone"), "rclone_version")
+
+
+@item("offload key file")
+def _(name):
+    # The default place (radar_runner/offload/README.md). Only its owner and mode are looked at, never its content.
+    path = "/etc/radar-runner/gcs-service-account.json"
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        report(INFO, name, f"{path} is not there: the offload service idles (not configured)")
+        return
+    have = f"{stat.S_IMODE(st.st_mode):o} {pwd.getpwuid(st.st_uid).pw_name} {grp.getgrgid(st.st_gid).gr_name}"
+    check(name, have == f"640 root {OWNER.pw_name}", f"{path}: {have}",
+          f"640 root {OWNER.pw_name} (readable by the services' user and by nobody else)")
+
+
+@item("offload status file")
+def _(name):
+    r = status_files.read_status(status_files.status_path("offload"), 60.0)
+    if not r.ok:
+        report(FAIL, name, f"{r.state}: {r.error}")
+        return
+    d = r.data
+    check(name, True, f"fresh ({r.age_s:.1f} s old)")
+    state, detail = d.get("state"), d.get("detail") or ""
+    if state == "disabled":
+        report(INFO, "offload", "disabled: offload.enabled is false (radar_runner/offload/README.md, \"Enabling\")")
+        return
+    check("offload configured", state not in ("not_configured", "no_data_drive", "error"),
+          f"{state}" + (f": {detail}" if detail else ""), "bucket, key file, rclone and the data drive in place")
+    link = d.get("link") or {}
+    error = d.get("last_error") or {}
+    check("offload reaches the bucket", link.get("up") is not False and not link.get("failures_in_a_row"),
+          ("link up" if link.get("up") else "not tried yet" if link.get("up") is None else "link down")
+          + (f"; last error: {error.get('op')} {error.get('outcome')}: {error.get('text')}" if error else ""),
+          "up, no failures (failing is expected while the Pi is offline; the files wait)")
+    pending, done, conflicts = (d.get(k) or {} for k in ("pending", "offloaded", "conflicts"))
+    changed = d.get("changed_after_offload") or {}
+    report(INFO, "offload progress", f"{pending.get('files')} files ({(pending.get('bytes') or 0) / 1e9:.2f} GB) pending, "
+           f"{done.get('files')} files ({(done.get('bytes') or 0) / 1e9:.2f} GB) offloaded in all")
+    check("offload conflicts", not conflicts.get("files") and not changed.get("files"),
+          f"{conflicts.get('files')} in conflict with the bucket, {changed.get('files')} changed after offload",
+          "none (offloadctl list conflict changed)")
+    record = d.get("record") or {}
+    check("offload record", not record.get("error"), f"{record.get('path')}"
+          + (f": {record['error']}" if record.get("error") else f", {record.get('ignored_lines')} incomplete lines ignored"))
+    if (d.get("link_log") or {}).get("error"):
+        report(INFO, "offload link log", f"not written: {d['link_log']['error']}")
+    for problem in d.get("config_warnings") or []:
+        if "offload" in problem:
+            report(FAIL, "offload settings", problem)
 
 
 section("setup.sh: time (chrony, fake-hwclock)")

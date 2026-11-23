@@ -173,7 +173,11 @@ def test_apply_on_a_fresh_system(system):
     assert log.index("systemctl daemon-reload") < log.index("systemctl enable --now radar-power.service")
     assert not any(word in c for c in log for word in ("reboot", "poweroff", "stop"))
     assert [c for c in log if "restart" in c] == ["systemctl restart gpsd.service"]       # nothing of this project
-    assert [c for c in log if c.startswith("apt-get")][-1] == APT_INSTALL and log[-2] == APT_INSTALL     # the last step
+    # The last steps: the time packages, then rclone for the offload, then the final daemon-reload.
+    assert [c for c in log if c.startswith("apt-get")][-3:] == [
+        APT_INSTALL, "apt-get -y --download-only install --no-install-recommends rclone",
+        "apt-get -y install --no-install-recommends rclone"]
+    assert log[-4] == APT_INSTALL
     assert system.path("/mnt/nvme/radar-runner").is_dir()
     assert filecmp.cmp(os.path.join(REPO, "systemd", "radar-telemetry.service"),
                        system.path("/etc/systemd/system/radar-telemetry.service"), shallow=False)
@@ -824,7 +828,7 @@ def test_data_drive_not_mounted_is_reported_and_the_service_still_installed(syst
 def test_time_packages_are_downloaded_first_then_installed(system):
     r = system.run()
     assert r.returncode == 0, r.stdout + r.stderr
-    apt = [c for c in system.log if c.startswith("apt-get")]
+    apt = [c for c in system.log if c.startswith("apt-get") and "rclone" not in c]
     assert apt == ["apt-get -y --download-only install --no-install-recommends chrony fake-hwclock",
                    "apt-get -y --download-only --reinstall install systemd-timesyncd",     # the way back, in the cache
                    APT_INSTALL]
@@ -834,7 +838,7 @@ def test_time_packages_are_downloaded_first_then_installed(system):
     assert "fake-hwclock saves the clock every minute and at shutdown" in r.stdout
     r = system.run()
     assert "chrony and fake-hwclock are installed" in r.stdout and "setup: nothing to change." in r.stdout
-    assert [c for c in system.log if c.startswith("apt-get")] == apt
+    assert [c for c in system.log if c.startswith("apt-get") and "rclone" not in c] == apt
 
 
 @pytest.mark.parametrize("extra, message", [
@@ -1177,3 +1181,77 @@ def test_a_unit_file_that_cannot_be_installed_never_stops_the_setup(system):
     assert "the alerts service is left as it is" in r.stdout
     assert "setup: verify with: setup/check.py" in r.stdout
     assert system.path(f"/etc/systemd/system/{ALERTS}").read_text() == "[Unit]\nDescription=old\n"
+
+
+# ---- the offload service (stage 9): installed like the alerts service; rclone in the last step
+
+OFFLOAD = "radar-offload.service"
+OFFLOADCTL_LINK = "/usr/local/bin/offloadctl"
+OFFLOADCTL_TARGET = "/home/englacial/englacial-radar-runner/bin/offloadctl"
+RCLONE_INSTALL = "apt-get -y install --no-install-recommends rclone"
+
+
+def test_offload_service_is_installed_enabled_and_started_with_offloadctl_and_rclone(system):
+    r = system.run("--dry-run")
+    assert r.returncode == 0 and f"WOULD    run: systemctl enable {OFFLOAD}" in r.stdout
+    assert f"WOULD    run: systemctl start --no-block {OFFLOAD}" in r.stdout
+    assert f"WOULD    link {OFFLOADCTL_LINK} -> {OFFLOADCTL_TARGET}" in r.stdout
+    assert "WOULD    run: apt-get install --no-install-recommends rclone" in r.stdout
+    assert "rclone" not in system.state["installed"] and OFFLOAD not in system.state["enabled"]
+    r = system.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert filecmp.cmp(os.path.join(REPO, "systemd", OFFLOAD), system.path(f"/etc/systemd/system/{OFFLOAD}"),
+                       shallow=False)
+    assert system.mode(f"/etc/systemd/system/{OFFLOAD}") == 0o644
+    assert os.readlink(system.path(OFFLOADCTL_LINK)) == OFFLOADCTL_TARGET
+    assert OFFLOAD in system.state["enabled"] and OFFLOAD in system.state["active"]
+    assert "rclone" in system.state["installed"]
+    assert "no /etc/radar-runner/gcs-service-account.json: the offload service idles" in r.stdout
+    assert 'once started it idles ("disabled") until offload.enabled is true' in r.stdout
+    log = system.log
+    assert (log.index(f"systemctl enable {ALERTS}") < log.index(f"systemctl enable {OFFLOAD}")
+            < log.index(f"systemctl start --no-block {OFFLOAD}") < log.index(APT_INSTALL)
+            < log.index(RCLONE_INSTALL))                # rclone last: after the time packages
+    # A second run changes nothing, and neither restarts the service nor reads the key.
+    key = system.path("/etc/radar-runner/gcs-service-account.json")
+    key.write_text("{}")
+    key.chmod(0)
+    system.set(log=[])
+    r = system.run()
+    assert r.returncode == 0 and "radar-offload.service is enabled and running (not restarted)" in r.stdout
+    assert "rclone is installed" in r.stdout and "gcs-service-account.json is there" in r.stdout
+    assert system.log == ["systemctl daemon-reload"] and "setup: nothing to change." in r.stdout
+    assert key.stat().st_mode & 0o7777 == 0
+
+
+def test_a_running_offload_service_is_never_restarted_or_stopped(system):
+    assert system.run().returncode == 0
+    system.path(f"/etc/systemd/system/{OFFLOAD}").write_text("[Unit]\nDescription=old\n")
+    system.set(log=[])
+    r = system.run()
+    assert r.returncode == 0 and f"replace /etc/systemd/system/{OFFLOAD}" in r.stdout
+    assert "keeps the old unit until it is restarted: systemctl restart radar-offload" in r.stdout
+    assert system.log == ["systemctl daemon-reload"]
+
+
+@pytest.mark.parametrize("state, said", [
+    ({"offline": True}, "NOT INSTALLED: cannot download rclone (no internet?)"),
+    ({"rclone_install_fails": True}, "NOT INSTALLED: apt-get install rclone failed (setup goes on)"),
+    ({"rclone_extra_plan": ["Remv fuse [2.9.9-6]"]}, "NOT INSTALLED: apt would do more than install rclone: remove:fuse"),
+    ({"rclone_extra_plan": ["Inst libc6 [2.39-0ubuntu8.4] (2.39-0ubuntu8.6 Ubuntu:24.04/noble-updates [arm64])"]},
+     "NOT INSTALLED: apt would do more than install rclone: upgrade:libc6"),
+])
+def test_rclone_that_cannot_be_installed_never_stops_the_setup_and_nothing_else_is_touched(system, state, said):
+    system.set(installed=["gpsd", "chrony", "fake-hwclock"], units=system.state["units"] + ["chrony.service"],
+               active=[u for u in system.state["active"] if u != "systemd-timesyncd.service"] + ["chrony.service"])
+    system.set(**state)
+    r = system.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert said in r.stdout and "rclone" not in system.state["installed"]
+    assert "setup: verify with: setup/check.py" in r.stdout
+    assert OFFLOAD in system.state["enabled"]           # the unit is there; the service says rclone is missing
+    if "rclone_extra_plan" in state:
+        assert not [c for c in system.log if c.startswith("apt-get")]       # only the simulation was run
+    system.set(offline=False, rclone_install_fails=False, rclone_extra_plan=[], log=[])
+    r = system.run()                                    # later, with internet
+    assert r.returncode == 0 and "rclone" in system.state["installed"] and RCLONE_INSTALL in system.log
