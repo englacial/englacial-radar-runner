@@ -92,7 +92,8 @@ if tool == "systemctl":
         state["active"].append(unit)
         done(0, record=True)
     # The alerts service, an observer, is started (never restarted) when it is first enabled.
-    if verb == "start" and unit in ("radar-alerts.service", "radar-offload.service") and "--no-block" in args:
+    if verb == "start" and unit in ("radar-alerts.service", "radar-offload.service", "radar-web.service",
+                                    "radar-preview.service") and "--no-block" in args:
         if unit == "radar-alerts.service" and state.get("alerts_wont_start"):
             done(1, record=True)
         state["active"].append(unit)

@@ -1234,6 +1234,45 @@ def test_a_running_offload_service_is_never_restarted_or_stopped(system):
     assert system.log == ["systemctl daemon-reload"]
 
 
+# ---- the web and preview services (stage 10): units only, installed like the other observers
+
+WEB, PREVIEW = "radar-web.service", "radar-preview.service"
+
+
+def test_web_and_preview_services_are_installed_enabled_and_started_without_a_command(system):
+    r = system.run("--dry-run")
+    assert r.returncode == 0
+    for unit in (WEB, PREVIEW):
+        assert f"WOULD    run: systemctl enable {unit}" in r.stdout
+        assert f"WOULD    run: systemctl start --no-block {unit}" in r.stdout
+        assert unit not in system.state["enabled"]
+    assert "WOULD    link /usr/local/bin/ ->" not in r.stdout
+    r = system.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    for unit in (WEB, PREVIEW):
+        assert filecmp.cmp(os.path.join(REPO, "systemd", unit), system.path(f"/etc/systemd/system/{unit}"),
+                           shallow=False)
+        assert system.mode(f"/etc/systemd/system/{unit}") == 0o644
+        assert unit in system.state["enabled"] and unit in system.state["active"]
+    assert "serves the status page on port 8080 of every interface (web.listen, web.port), without a password" in r.stdout
+    assert 'once started it idles ("disabled") until preview.enabled is true' in r.stdout
+    log = system.log
+    assert (log.index(f"systemctl enable {OFFLOAD}") < log.index(f"systemctl enable {WEB}")
+            < log.index(f"systemctl enable {PREVIEW}") < log.index(APT_INSTALL))
+    # A second run changes nothing; a changed unit is replaced, and the running services are not restarted.
+    system.set(log=[])
+    r = system.run()
+    assert r.returncode == 0 and system.log == ["systemctl daemon-reload"] and "setup: nothing to change." in r.stdout
+    for unit in (WEB, PREVIEW):
+        assert f"{unit} is enabled and running (not restarted)" in r.stdout
+        system.path(f"/etc/systemd/system/{unit}").write_text("[Unit]\nDescription=old\n")
+    system.set(log=[])
+    r = system.run()
+    assert r.returncode == 0 and system.log == ["systemctl daemon-reload"]
+    assert "keeps the old unit until it is restarted: systemctl restart radar-web" in r.stdout
+    assert "keeps the old unit until it is restarted: systemctl restart radar-preview" in r.stdout
+
+
 @pytest.mark.parametrize("state, said", [
     ({"offline": True}, "NOT INSTALLED: cannot download rclone (no internet?)"),
     ({"rclone_install_fails": True}, "NOT INSTALLED: apt-get install rclone failed (setup goes on)"),

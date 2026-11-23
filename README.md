@@ -17,6 +17,8 @@ except the radar acquisition code itself (`~/orca`). Plan and stages:
 | `radar_runner/manager/`, `systemd/radar-manager.service`, `bin/radarctl`, `bin/radar-manager-stop-hook` | Radar manager (stage 4): triggers, gates, config limits, ORCA runner, button and LEDs, `radarctl`. Installed but not enabled by `setup.sh`. See `radar_runner/manager/README.md` |
 | `radar_runner/alerts/`, `systemd/radar-alerts.service`, `bin/alertctl` | Alerts (stage 5): reads the other services' status files and event logs, queues alerts on disk, sends them to ntfy; a summary at every boot. Read only. See `radar_runner/alerts/README.md` |
 | `radar_runner/offload/`, `systemd/radar-offload.service`, `bin/offloadctl` | Offload (stage 9): finished data files go to the cloud bucket with rclone, checked against the bucket's listing and recorded on the data drive; nothing is deleted. Installed, and off until `offload.enabled` is set. See `radar_runner/offload/README.md` |
+| `radar_runner/web/`, `systemd/radar-web.service` | Web (stage 10): the read-only status page on port 8080: state, collections, telemetry plots, warnings. GET and HEAD only, no password: the network is its protection. See `radar_runner/web/README.md` |
+| `radar_runner/preview/`, `systemd/radar-preview.service` | Preview (stage 10): small images of the newest radar records for the status page, at the lowest priority. Installed, and off until `preview.enabled` is set after its bench test. See `radar_runner/preview/README.md` |
 | `radar_runner/example.py` | A minimal service to copy. Not installed |
 | `config/radar-runner.yaml` | Settings of those services, with every default |
 | `setup/` | System setup: `setup.sh`, `check.py`, `SYSTEM_CHANGES.md`, the files it installs (`files/`), version pins (`pins.toml`), and the Python environment tools |
@@ -28,6 +30,7 @@ except the radar acquisition code itself (`~/orca`). Plan and stages:
 | `tests/manager/` | Radar manager tests (pytest), with stand-ins for ORCA and the reset tool in `fake_orca/` |
 | `tests/alerts/` | Alerts tests (pytest), with a stand-in ntfy server on 127.0.0.1 (`fake_ntfy.py`) |
 | `tests/offload/` | Offload tests (pytest), with a stand-in rclone that only creates and lists (`fake_rclone.py`), and the real rclone against a directory |
+| `tests/web/`, `tests/preview/` | Web and preview tests (pytest): synthetic status files, data trees and radar records, a server on 127.0.0.1 |
 | `docs/orca-proposals/` | What works with ORCA unchanged, and the patches proposed for ORCA |
 | `.venv/`, `wheelhouse/` | Python environment and the wheels it is built from. Not in git |
 
