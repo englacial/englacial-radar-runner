@@ -457,7 +457,147 @@ complete, in parts of 32 MB: its per-pulse lines are needed to process the
 data. `collection.json` also records the ORCA commit, whether the ORCA working
 tree had uncommitted changes, and the SHA-256 of the radar binary that ran.
 How this works with ORCA unchanged, and the proposed ORCA patches:
-`docs/orca-proposals/README.md`.
+`docs/orca-proposals/README.md`. Flags that every collection can carry, and
+the times of its records: "Record times".
+
+## Record times
+
+Settings: `manager.pps.enabled` (default false). The PPS of the GPS receiver is
+wired to the SDR's REF input; the 10 MHz reference is not, so the SDR's clock
+stays internal and only its time is set from the PPS. That needs ORCA with
+`docs/orca-proposals/0004-pps-time.patch`. Turn the setting on (per unit, in
+`/etc/radar-runner/local.yaml`) when the unit's ORCA has the patch.
+
+| `manager.pps.enabled` | ORCA | What happens |
+|---|---|---|
+| false | any | `DEVICE.pps_time` is not in the radar's config (removed if the requested config has it). Flag `no_pps_time`, no alert. With an unpatched ORCA `timing.epoch_utc` is null: the only time is the stamp on the `[START]` line |
+| true | without the patch | the key is written and ignored. As above, plus the alert "radar records without PPS time" once |
+| true | patched, PPS seen | the SDR's time 0 is a PPS edge. `timing.time_base` `pps`, no flag |
+| true | patched, no PPS edge in 2.5 s, or the Pi's clock too far from the PPS, or the check after setting fails | the radar starts as without PPS, at most 2.5 s later. `time_base` `host`, `timing.reason`, flag `no_pps_time`, the alert once |
+
+`collection.json`, `timing` (written at the radar's start line, completed at the end; `timing.py`):
+
+| | |
+|---|---|
+| `requested` | `manager.pps.enabled` at this start |
+| `time_base` | `pps` or `host`; null if the radar never printed its start line |
+| `epoch_utc` | UTC, in Unix seconds, at the SDR's time 0. `pps`: a whole second, the PPS edge. `host`: the Pi's clock when the radar read the SDR's time, good to what the Pi's clock is good to plus a few ms. null: an ORCA that does not print it |
+| `host_minus_device_s` | `pps` only: the Pi's clock minus the SDR's time just after the time was set. The Pi's clock error against GPS, plus under a millisecond of USB reading time |
+| `first_chirp_device_time_s` | the SDR's time at the start of the receive window of chirp 0 |
+| `reason` | why the time base is `host` |
+| `clock_synced` | was the Pi's clock synchronised when the radar was launched: the kernel's flag, kept by chrony (what telemetry publishes as `clock.synced`); null if unknown. False also sets the flag `clock_unsynchronised` |
+| `last_pps`, `pps_reports` | `pps` only: the radar's last report of the SDR's time at a PPS edge (one per data file and one at its exit): `device_time_s`, `drift_s` (its distance from a whole second), `drift_ppm` |
+
+The whole second comes from the Pi's clock. The radar refuses a clock that is
+more than 0.25 s from the PPS, but a clock that is wrong by whole seconds
+(hours, after a boot without GPS or network) it cannot see: that is what
+`clock_synced` and the flag `clock_unsynchronised` are for. With that flag,
+take `epoch_utc` as right in its fraction and unknown in its whole seconds.
+`epoch_utc` is UTC as Unix time; GPS time is ahead by the leap seconds (18 s
+in 2026; `NAV-TIMELS` in `gps_raw.ubx` says).
+
+The alert: the manager writes the event `no_pps` when a collection that asked
+for PPS time has none and the one before it (since the manager started) did
+not also lack it, and `pps_back` at the first one with PPS time again. A
+missing cable is therefore one warning (ntfy priority 3), not one per
+collection; the storm limit applies as to every alert.
+
+The turn-on check's low-power run never waits for the PPS (its config has no
+`DEVICE.pps_time`); the radar at the requested power does.
+
+### The time of record k
+
+A reader needs `config.yaml`, `uhd_stdout.log` (all parts) and `collection.json`.
+
+1. Which chirps are in record k (0-based). Chirps are numbered from 0 in the
+   order sent. Those with a line `[ERROR] (Chirp N) ...` are not in the file.
+   Record k is the mean of the `num_presums` error-free chirps number
+   `k * num_presums` to `(k + 1) * num_presums - 1` among the error-free ones.
+   Let `s` be the chirp number of the first of them. (This is ORCA's own rule:
+   `tests/hil/orca_hil/analysis/timing.py`, `expected_slow_time`.)
+2. The SDR's time of chirp `s`:
+   `t = first_chirp_device_time + pulse_rep_int * s + sum of D over every line
+   "[TX] (Chirp N) time_offset increased by D" with N <= s`.
+   This is the first sample of the receive window; the transmission starts
+   `tx_lead` earlier. A record spans `num_presums` chirps from there.
+3. UTC: `epoch_utc + t`.
+   * `time_base` `pps`: `epoch_utc` is exact. `t` runs on the SDR's own
+     oscillator (B206mini: 2 ppm, that is 7 ms in an hour). Each line
+     `[PPS] last_pps_device_time=L` says that at UTC `epoch_utc + round(L)`
+     the SDR's time read `L`: subtract the drift `L - round(L)`, interpolated
+     in time between these lines (0 at `t = 0`). If the PPS went away during
+     the run, `L` stops changing: a line whose `L` is more than a second older
+     than the chirps of that moment says nothing new. A collection cut off by
+     a power loss has the lines up to its last complete data file.
+   * `time_base` `host`, with `epoch_utc`: as good as the Pi's clock was
+     (tens of ms from GPS over USB; anything if `clock_unsynchronised`), and
+     the drift is not measured.
+   * no `epoch_utc` (ORCA without the patch): the time stamp of the `[START]`
+     line plus `CHIRP.time_offset` is the start of chirp 0, to within the
+     tenths of a second that ORCA takes between reading the SDR's time and
+     printing that line. Then step 2 with `first_chirp_device_time = 0`.
+
+The data files are unchanged by all of this.
+
+### Record times: bench tests
+
+With the user present; the radar transmits, so everything in "First start with
+the real radar" applies (attenuators, no antenna). Needs: the patch applied in
+`~/orca` by the user, `manager.pps.enabled: true` in
+`/etc/radar-runner/local.yaml`, the manager restarted, the PPS cable on the
+SDR's REF port, the GPS receiver with a fix (as shipped by u-blox its timepulse runs only
+then), chrony synchronised (`chronyc tracking`).
+
+1. First, with the manager stopped and the radar off: `tools/pps_check/pps_check`
+   still sees the PPS (it opens the SDR; build line at its top).
+2. Unchanged without the key: `manager.pps.enabled: false`, one start and
+   stop. No `[PPS]` line in `uhd_stdout.log`; the turn-on check's peak and
+   level as before the patch.
+3. One start with `enabled: true`, stop after a minute. In `uhd_stdout.log`:
+   `[PPS] time_base=pps epoch_utc=... host_minus_device=...`,
+   `[PPS] first_chirp_device_time=...`, one `last_pps_device_time` at the
+   exit. `collection.json`: `time_base` `pps`, no `no_pps_time`. The start is
+   about 1 s slower than before (wait for an edge, then 1.1 s). The turn-on
+   check passes with the same peak position (the scheduling is unchanged) and
+   the error rate at the exit is as without the key.
+4. Ten starts and stops. `host_minus_device_s` of the ten: all within a few
+   ms of each other and of what chrony says of the Pi's clock at that time
+   (`chronyc tracking`, "System time", and with a network `chronyc sources`
+   for the NTP servers' view of the GPS source). A value that jumps by 1 s
+   between starts would be a wrongly chosen second: there must be none.
+   `epoch_utc` in each is a whole number within 3 s after the manager's stamp
+   on the `Creating the usrp device` line.
+5. Drift: one run of 15 minutes with `manager.data.chunk_max_s` at its
+   default (a report every 5 minutes). `drift_ppm` within the oscillator's
+   2 ppm, and the `L - round(L)` of successive reports on one line.
+6. No PPS: pull the PPS cable from the REF port, start. The radar starts
+   (2.5 s later than with PPS), `[PPS] not used: no PPS edge within 2.5 s`,
+   `time_base` `host`, flag `no_pps_time`, one alert "radar records without
+   PPS time" on the phone. Start again: flagged again, no second alert. Cable
+   back, start: `time_base` `pps`, "radar records have PPS time again".
+7. PPS lost during a run: start with the cable, pull it after a minute, stop
+   after the next change of data file. The run goes on; the
+   `last_pps_device_time` lines stop changing.
+8. Clock not synchronised: `sudo systemctl stop chrony` does not clear the
+   kernel's flag at once; the honest test is a boot with the GPS antenna and
+   the network unplugged, then a start: `clock_synced` false, flag
+   `clock_unsynchronised`, and either `host` (the clock is not near the PPS)
+   or `pps` with a wrong whole second.
+
+What these tests cannot show: that `epoch_utc` is the right second by anything
+other than the Pi's clock. Nothing that the radar records is tied to GPS time
+except through the PPS edge itself: `gps_raw.ubx` holds the receiver's
+positions with their GPS times, but no event of the radar. The Pi's clock is
+checked against GPS by chrony and, on the bench, against NTP, which is where
+the confidence in the second comes from. An independent check would need
+hardware: the receiver's EXTINT input wired to a pin that the SDR drives (the
+amplifier enable is one), with `UBX-TIM-TM2` logged; the receiver would then
+time-stamp a radar edge itself. Not built.
+
+`tools/pps_check` stays a tool for the bench. Neither `setup/check.py` nor the
+manager runs it: it opens the SDR, which must have one user at a time and
+whose initialisation the manager guards (amplifier pin), and with the patch
+every start reports the PPS anyway (`timing` in each collection, the alert).
 
 ## radarctl
 
