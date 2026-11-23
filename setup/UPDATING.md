@@ -1,7 +1,7 @@
 # Updating a unit in the field, and going back
 
 A release of this repository is a tagged commit. `bin/radar-update` brings a unit to a
-release and back: it checks out the tag, restarts the four services that run as user
+release and back: it checks out the tag, restarts the services that run as user
 `englacial`, verifies them, and returns to the commit it left if they do not verify.
 The program is `setup/update.py` (standard library only); tests: `tests/common/test_update.py`.
 
@@ -81,7 +81,7 @@ Only one can run: a second one is refused while the unit `radar-update` exists.
 
 ### What "verified" means
 
-For each of the four services that was running before the update:
+For each of those services that was running before the update:
 
 - `systemctl is-active` says active (they are `Type=notify`: the service said it is ready);
 - its status file is fresh by `radar_runner.common.status.read_status`, with the age its
@@ -175,6 +175,13 @@ then has no clean shutdown until it is repaired.
 The reset tool is not rebuilt by the tool on purpose. A new build of the program that
 shuts the amplifier down is tested with the amplifier before anything depends on it, and
 a failed build must not remove the working binary.
+
+The offload service (`radar-offload.service`) is restarted last and verified like the
+others when it was running (any state it reports counts as healthy: it idles when it is
+disabled or has no link). An upload in progress is ended and starts again. The release that
+first brings it changes `systemd/` and so needs `--allow-protected`, then
+`sudo setup/setup.sh` (which also installs rclone; needs the internet), then the key and
+the settings of `radar_runner/offload/README.md`, "Installing on a unit".
 
 Not protected, but worth knowing (the tool prints a note): a changed `setup/setup.sh` installs nothing until it is run; `tools/pps_check/` is not
 rebuilt; `setup/gps_receiver.py` takes effect at the next start of gpsd; ORCA is built by

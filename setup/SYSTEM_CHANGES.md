@@ -654,10 +654,35 @@ relying on it.
 - **Revert:** `sudo systemctl disable --now radar-alerts && sudo rm /etc/systemd/system/radar-alerts.service /usr/local/bin/alertctl && sudo systemctl daemon-reload`.
   Its state and queue (`/var/lib/radar-runner/user/alerts-*`) may be deleted.
 
-## Deferred to later stages (not done by `setup.sh`)
+### 17. Offload service and rclone
 
-- **rclone**: stage 9, with the offload. Ubuntu's package is 1.60.1 (2022);
-  check then that it is recent enough.
+- **What:** `systemd/radar-offload.service` copied to `/etc/systemd/system/`,
+  enabled and started if it is not enabled yet (a running one is never
+  restarted or stopped), and `/usr/local/bin/offloadctl` linked to
+  `bin/offloadctl`. In the last step, `apt-get install --no-install-recommends
+  rclone` (Ubuntu's 1.60.1, pinned in `setup/pins.toml`; needs the internet
+  once; refused if apt would remove or upgrade anything). Neither part can stop
+  the setup: a problem is reported and the rest runs. The script says whether
+  `/etc/radar-runner/gcs-service-account.json` exists and whether it is
+  `root:englacial` mode 0640; it never reads it and never changes it. Added
+  2026-11-23 (stage 9).
+- **Why and how it works:** `radar_runner/offload/README.md`. The service reads
+  the data drive and adds objects to the bucket named in
+  `/etc/radar-runner/secrets.yaml` (`offload: gcs: {bucket, credentials_file}`).
+  It writes `/run/radar-runner/user/offload.json` and, on the data drive,
+  `/mnt/nvme/radar-runner/offload/offloaded.txt` (its record) and a link log
+  `offload_*.csv` beside the sensor logs. The unit runs at `Nice=19`,
+  `CPUWeight=10`, `IOSchedulingClass=idle`, `MemoryMax=500M`,
+  `OOMScoreAdjust=500`, `ProtectSystem=strict` with `collections/` read-only,
+  and no other unit depends on it.
+- **Side effect:** none until `offload: {enabled: true}` is in
+  `/etc/radar-runner/local.yaml`: the service idles and says `disabled`. Then:
+  uploads at up to `offload.bwlimit` whenever there is a link, also while the
+  radar records.
+- **Verify:** `setup/check.py` (section "setup.sh: offload"); `offloadctl status`
+- **Revert:** `sudo systemctl disable --now radar-offload && sudo rm /etc/systemd/system/radar-offload.service /usr/local/bin/offloadctl && sudo systemctl daemon-reload`;
+  `sudo apt-get remove rclone`. The record on the data drive stays: it is what
+  says which files are in the bucket.
 
 ## Optional: only with a flag, after deciding
 

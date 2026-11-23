@@ -18,4 +18,5 @@ uhd_commit = "c3e2439c5112c5fbfb56db1d2bb856429adf7cb5"    # "commit" in <uhd_pr
 gpsd_version = "3.25-3ubuntu3.2"             # package version, e.g. "3.25-3ubuntu3.2"
 chrony_version = "4.5-1ubuntu4"           # package version, e.g. "4.5-1ubuntu4"
 fake_hwclock_version = "0.13"     # package version, e.g. "0.13"
+rclone_version = "1.60.1+dfsg-3ubuntu0.24.04.6"    # package version; the offload's command lines are written for 1.60.1
 repo_tag = ""                 # release tag of this repository that should be checked out

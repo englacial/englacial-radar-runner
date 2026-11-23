@@ -68,6 +68,7 @@ class Rig:
         self.telemetry = telemetry_data()
         self.watcher = {"ok": True, "tripped": False, "reason": "", "running": True}
         self.manager = {"state": "ready", "not_ready": [], "fault": None, "last_fault": None}
+        self.offload = None             # the offload service's status; None: it does not run
         self.service = None
 
     def config(self):
@@ -92,7 +93,8 @@ class Rig:
         for name, data, path in (("telemetry", self.telemetry, self.run_dir / "telemetry.json"),
                                  ("watcher", self.watcher, self.run_dir / "watcher.json"),
                                  ("manager", self.manager, self.run_dir / "manager.json"),
-                                 ("power", self.power, self.run_dir / "power.json")):
+                                 ("power", self.power, self.run_dir / "power.json"),
+                                 ("offload", self.offload, self.run_dir / "offload.json")):
             if data is None:
                 continue
             S.StatusWriter(str(path), wall=self.clock.wall, uptime=self.clock.uptime,

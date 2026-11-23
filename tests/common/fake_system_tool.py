@@ -92,8 +92,8 @@ if tool == "systemctl":
         state["active"].append(unit)
         done(0, record=True)
     # The alerts service, an observer, is started (never restarted) when it is first enabled.
-    if verb == "start" and unit == "radar-alerts.service" and "--no-block" in args:
-        if state.get("alerts_wont_start"):
+    if verb == "start" and unit in ("radar-alerts.service", "radar-offload.service") and "--no-block" in args:
+        if unit == "radar-alerts.service" and state.get("alerts_wont_start"):
             done(1, record=True)
         state["active"].append(unit)
         done(0, record=True)
@@ -124,12 +124,15 @@ if tool == "apt-get":
         if "chrony" in new:
             lines.append("Inst tzdata-legacy (2026e-0ubuntu0.24.04.1 Ubuntu:24.04/noble-security [all])")
         lines += [f"Inst {p} (1.0 Ubuntu:24.04/noble [arm64])" for p in new]
-        lines += state.get("apt_extra_plan", [])
+        lines += state.get("apt_extra_plan", []) if "rclone" not in packages else state.get("rclone_extra_plan", [])
         lines += [f"Conf {p} (1.0 Ubuntu:24.04/noble [arm64])" for p in new]
         done(0, "\n".join(lines))
     if not env_ok:
         print("apt-get: would have been interactive or let needrestart act", file=sys.stderr)
         done(98, record=True)
+    if packages == ["rclone"] and "--download-only" not in args and state.get("rclone_install_fails"):
+        print("dpkg: error processing package rclone (--configure)", file=sys.stderr)
+        done(100, record=True)
     if "--download-only" in args:
         done(100 if state.get("offline") else 0, None if state.get("offline") else "Download complete and in download only mode",
              record=True)

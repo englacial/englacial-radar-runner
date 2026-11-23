@@ -7,6 +7,7 @@ that is kept across a restart carries the boot ID and is used only in the same b
     scrub(text, secrets)            remove positions and secrets from text for ntfy
     watcher_alert, manager_alert    an event of the safety watcher or the manager -> Alert or None
     condition_states(...)           the status files -> the conditions that may become alerts
+    offload_states(...)             the offload service's status -> its two conditions
     Conditions                      a condition becomes an alert after lasting long enough
     DiskLevels                      one alert per free-space level crossed
     Limiter                         the storm limit
@@ -347,6 +348,68 @@ def condition_states(reads, cfg, tracked=()):
                                          f"power service: {code.replace('_', ' ')}", str(warnings.get(code, "")),
                                          cfg["power_warning_s"])
     return out
+
+
+def _gb_of(nbytes):
+    """A size in GB as text; a number of bytes itself would look like a position to the filter."""
+    return f"{nbytes / 1e9:.2f} GB" if _num(nbytes) is not None else "an unknown amount"
+
+
+def offload_states(read, cfg):
+    """The offload service's conditions: {name: State}. `read` is its status (None: not looked at).
+
+    Only what its status says: pending data with the bucket answering and nothing offloaded for
+    `offload_stalled_s`, and files in conflict. A service that is disabled, not configured,
+    stopped or not installed raises nothing here (the boot summary says which it is); the free
+    space on the data drive has its own alerts (DiskLevels).
+    """
+    out = {}
+    if read is None or not read.ok:
+        return {"offload_stalled": State(None), "offload_conflict": State(None)} if read is not None else out
+    d = read.data
+    pending = d.get("pending") if isinstance(d.get("pending"), dict) else {}
+    stalled = _num(d.get("stalled_for_s"))
+    error = d.get("last_error") if isinstance(d.get("last_error"), dict) else {}
+    out["offload_stalled"] = State(
+        stalled is not None and stalled >= cfg["offload_stalled_s"], DEFAULT, "offload makes no progress",
+        f"{pending.get('files')} files ({_gb_of(pending.get('bytes'))}) are waiting to be offloaded, the bucket "
+        f"answers, and nothing has been offloaded for {_duration(stalled)}."
+        + (f" Last error: {error.get('op')} {error.get('outcome')}: {error.get('text')}" if error else "")
+        + " See offloadctl status.")
+    conflicts = d.get("conflicts") if isinstance(d.get("conflicts"), dict) else {}
+    changed = d.get("changed_after_offload") if isinstance(d.get("changed_after_offload"), dict) else {}
+    n, m = (x.get("files") if type(x.get("files")) is int else 0 for x in (conflicts, changed))
+    names = [str(x) for group in (conflicts, changed) if isinstance(group.get("names"), list)
+             for x in group["names"]][:3]
+    out["offload_conflict"] = State(
+        n + m > 0, DEFAULT, "offload: files in conflict with the bucket",
+        (f"{n} files have a different object under their name in the bucket. " if n else "")
+        + (f"{m} files changed here after they were offloaded. " if m else "")
+        + "Nothing was overwritten and nothing deleted; the files stay on the drive. "
+        + (f"For example {', '.join(names)}. " if names else "") + "See offloadctl list conflict changed.")
+    return out
+
+
+def offload_line(read):
+    """The offload service's line in the boot summary."""
+    if read is None:
+        return None
+    if not read.ok:
+        return f"Offload: not running ({read.state})."
+    d = read.data
+    pending = d.get("pending") if isinstance(d.get("pending"), dict) else {}
+    done = d.get("offloaded") if isinstance(d.get("offloaded"), dict) else {}
+    conflicts = d.get("conflicts") if isinstance(d.get("conflicts"), dict) else {}
+    link = d.get("link") if isinstance(d.get("link"), dict) else {}
+    line = f"Offload: {d.get('state')}"
+    if d.get("state") in ("disabled", "not_configured", "no_data_drive", "error") and d.get("detail"):
+        return line + f" ({d.get('detail')})."
+    line += (f"; {pending.get('files')} files ({_gb_of(pending.get('bytes'))}) pending, "
+             f"{done.get('files')} files ({_gb_of(done.get('bytes'))}) offloaded in all")
+    line += {True: "; link up", False: "; link DOWN"}.get(link.get("up"), "; link not tried yet")
+    if conflicts.get("files"):
+        line += f"; {conflicts.get('files')} IN CONFLICT"
+    return line + "."
 
 
 class Conditions:

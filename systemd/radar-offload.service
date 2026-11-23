@@ -1,0 +1,60 @@
+# Radar offload: uploads finished data files to the cloud bucket with rclone,
+# checks each against the bucket's listing and records it; logs the link.
+# Documentation: radar_runner/offload/README.md
+
+[Unit]
+Description=Radar offload (rclone to the bucket, verified and recorded)
+Documentation=file:///home/englacial/englacial-radar-runner/radar_runner/offload/README.md
+# Ordered after the data drive and the network stack, but it needs neither:
+# without the drive it idles, without a link it backs off. No Wants= or
+# Requires= on anything, and no other unit depends on this one: it is an
+# observer of the data, and its failure changes nothing for the other services.
+After=local-fs.target mnt-nvme.mount network.target
+# No start-rate limit: systemd never gives up restarting it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=englacial
+Group=englacial
+WorkingDirectory=/home/englacial/englacial-radar-runner
+# -B: no __pycache__ in the checkout. -u: unbuffered output.
+ExecStart=/home/englacial/englacial-radar-runner/.venv/bin/python -B -u -m radar_runner.offload
+Restart=always
+RestartSec=30
+# The loop only publishes the status; checksums and rclone run in a worker
+# thread and never hold it up. No ping for 120 s: kill it and restart. Long,
+# because this unit is last in line for the processor (below).
+WatchdogSec=120
+WatchdogSignal=SIGKILL
+TimeoutStartSec=30
+# A stop ends rclone at once (the file is sent again from its start later) and
+# exits within about 3 s. The power service forces the power-off 10 s after
+# asking for it (power/config.py last_resort_after_s): this unit must never be
+# what it waits for, so after 5 s systemd kills what is left, rclone included.
+TimeoutStopSec=5
+KillMode=control-group
+# It must never take anything from the radar: extra processor load during a
+# capture raises the radar's late-command rate. Lowest processor priority and
+# a small share when the cores are contended, disk reads only when nobody else
+# wants the drive (rclone inherits all of it), a memory limit, and first in
+# line for the kernel's out-of-memory killer. The upload rate is limited by
+# rclone itself (offload.bwlimit).
+Nice=19
+CPUWeight=10
+IOSchedulingClass=idle
+IOWeight=10
+MemoryMax=500M
+OOMScoreAdjust=500
+# It may write only its status file and, on the data drive, its record and its
+# link log; the collections are read-only to it, and so is everything else.
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/run/radar-runner/user -/mnt/nvme/radar-runner
+ReadOnlyPaths=-/mnt/nvme/radar-runner/collections
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

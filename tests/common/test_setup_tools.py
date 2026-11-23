@@ -208,7 +208,6 @@ def test_check_script_runs_and_reports_every_item():
     lines = [line for line in r.stdout.split("\n") if line and not line.startswith("==")]
     assert all(re.match(r"(PASS|FAIL|SKIP|INFO)  \S|check: \d+ pass", line) for line in lines), lines
     assert "the check itself failed" not in r.stdout
-    assert "rclone" not in r.stdout                                     # deferred to stage 9
     summary = re.search(r"check: (\d+) pass, (\d+) FAIL, (\d+) skip, (\d+) info", r.stdout)
     assert summary and (int(summary.group(2)) > 0) == (r.returncode == 1)
     for rel in installed_files():
@@ -242,7 +241,10 @@ def test_check_script_runs_and_reports_every_item():
                  "radar is killed if the manager dies", "front panel pins usable by", "real-time priority for the radar",
                  "make-amplifier-safe tool", "power service hook stop_radar", "power service hook amp_safe",
                  # stage 5
-                 "radar-alerts.service unit file", "alertctl command", "alerts status file"):
+                 "radar-alerts.service unit file", "alertctl command", "alerts status file",
+                 # stage 9
+                 "radar-offload.service unit file", "offloadctl command", "rclone package", "offload key file",
+                 "offload status file"):
         assert name in r.stdout, name
 
 

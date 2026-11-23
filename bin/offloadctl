@@ -1,0 +1,7 @@
+#!/bin/sh
+# offloadctl: what has been offloaded, what is pending and what is in conflict. Help: offloadctl --help
+# Runs radar_runner/offload/ctl.py on the repository's Python environment (it reads the YAML
+# config), from any directory and through a symlink (e.g. /usr/local/bin/offloadctl). Read only.
+repo=$(dirname "$(dirname "$(readlink -f "$0")")")
+export PYTHONPATH="$repo"
+exec "$repo/.venv/bin/python" -B -m radar_runner.offload.ctl "$@"

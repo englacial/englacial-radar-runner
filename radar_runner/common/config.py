@@ -440,6 +440,8 @@ DEFAULTS = {
             "pi_temp_c": 80.0,
             "power_warning_s": 30.0,            # a warning of the power service
             "clear_s": 60.0,                    # gone for this long: "cleared"
+            # Offload: files pending, the bucket answering, and nothing offloaded for this long (3 h)
+            "offload_stalled_s": 10800.0,
         },
         "error_rate_warn": 0.05,                # a run with ORCA's error count above this fraction of its pulses
         "disk": {
@@ -453,14 +455,51 @@ DEFAULTS = {
             "max_read_kb": 256,                 # read from each file per round at most
         },
     },
+    # ---------------------------------------------------------------------------
+    # Offload to a cloud bucket with rclone (radar_runner/offload/README.md). Reads the data,
+    # adds to the bucket, never deletes or changes a file here or there.
+    "offload": {
+        "enabled": False,                       # false: the service runs, says "disabled" and does nothing
+        "loop_interval_s": 1.0,                 # how often offload.json is rewritten
+        "data_root": "/mnt/nvme/radar-runner",  # its collections/ and telemetry/ are offloaded
+        "data_mount": "/mnt/nvme",              # must be a mount point ("-": no check)
+        "record_file": "-",                     # the record of what is offloaded; "-" = <data_root>/offload/offloaded.txt
+        # Where it goes: <remote>/<path_prefix>/<unit_name>/collections/... and .../telemetry/...
+        "remote": "-",                          # "-" = the bucket offload.gcs.bucket; else any rclone remote or directory
+        "path_prefix": "",                      # a path inside the bucket in front of the unit name; "" = none
+        "unit_name": "-",                       # "-" = the host name
+        "order": "newest",                      # "newest": the last collection first; "oldest": in order of recording
+        "bwlimit": "2M",                        # rclone --bwlimit: bytes per second with a suffix (2M = 2 MiB/s = 17 Mbit/s)
+        "while_recording": True,                # false: no transfer while the radar manager is starting or running the radar
+        "settle_s": 60.0,                       # a file must have been unchanged this long, as this service sees it
+        "scan_interval_s": 30.0,                # how often the data directories are looked through
+        "link_check_interval_s": 300.0,         # with nothing to upload: one listing request this often, for the link log; 0 = never
+        "retry_s": 30.0,                        # wait after a failure; doubles with every further one, up to:
+        "retry_max_s": 900.0,
+        "rclone": {
+            "command": "/usr/bin/rclone",
+            "connect_timeout_s": 30.0,          # rclone --contimeout
+            "io_timeout_s": 120.0,              # rclone --timeout: a transfer with no bytes moving for this long is given up
+            "low_level_retries": 3,             # rclone --low-level-retries: of one request, inside one run
+            "list_timeout_s": 300.0,            # a listing is stopped after this
+            "upload_timeout_s": 21600.0,        # an upload is stopped after this (6 h) and starts again later
+            "extra_args": [],                   # added to every rclone command line
+        },
+        # bucket and credentials_file belong in /etc/radar-runner/secrets.yaml. "-" = not set: nothing is offloaded.
+        "gcs": {
+            "bucket": "-",                      # the bucket's name
+            "credentials_file": "-",            # the service account's JSON key (root:englacial, mode 0640)
+        },
+    },
 }
 
-# Sections that a later stage will define. A file may already contain them
-# (offload: stage 9); they are passed over without a warning and not used.
-RESERVED = ("offload",)
+# Sections that a later stage will define. A file may already contain them;
+# they are passed over without a warning and not used. (None at present.)
+RESERVED = ()
 
 # Text settings for which "" is a value of its own (otherwise empty text is refused).
-_EMPTY_ALLOWED = {"telemetry.gps.receiver_fix_command"}         # "": never run it
+_EMPTY_ALLOWED = {"telemetry.gps.receiver_fix_command",         # "": never run it
+                  "offload.path_prefix"}                        # "": the unit name directly in the bucket
 # Lower limits: a smaller value is raised to the limit, with a warning.
 _MINIMUM = {
     "manager.gps_log.fsync_interval_s": 1.0,            # 0 would sync without pause
@@ -468,11 +507,21 @@ _MINIMUM = {
     "telemetry.gps.no_position_retry_s": 30.0,          # 0 would run the receiver command back to back
     "telemetry.gps.no_position_retry_max_s": 30.0,
     "telemetry.gps.receiver_fix_timeout_s": 30.0,       # shorter would stop every run
+    "offload.loop_interval_s": 0.2,
+    "offload.settle_s": 5.0,                            # the radar closes a file a moment before the manager syncs it
+    "offload.scan_interval_s": 5.0,
+    "offload.retry_s": 5.0,                             # 0 would run rclone back to back while offline
+    "offload.retry_max_s": 5.0,
+    "offload.rclone.connect_timeout_s": 5.0,
+    "offload.rclone.io_timeout_s": 10.0,
+    "offload.rclone.list_timeout_s": 30.0,
+    "offload.rclone.upload_timeout_s": 60.0,
+    "alerts.conditions.offload_stalled_s": 600.0,
 }
 # Upper limits: a larger value is lowered to the limit, with a warning.
 _MAXIMUM = {"manager.gps_log.stop_wait_s": 5.0}       # the end of every run waits for it
 # Lists whose entries must all be text; otherwise the list is refused.
-_TEXT_LISTS = {"manager.gps_log.messages"}
+_TEXT_LISTS = {"manager.gps_log.messages", "offload.rclone.extra_args"}
 
 _TYPE_NAMES = {bool: "true or false", int: "a whole number", float: "a number", str: "text",
                list: "a list", dict: "a section"}

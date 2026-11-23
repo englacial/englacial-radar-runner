@@ -41,6 +41,7 @@ SCAN_TIMEOUT_S = 10.0       # the data drive must answer the summary's directory
 COLLECTION_RE = re.compile(r"^b(\d{5,})_s(\d{3,})_")
 RECENT = 20
 SEND_ROUND_S = 0.5          # the loop waits at most this long per round for sends to finish
+OFFLOAD_STALE_S = 60.0      # the offload service runs at the lowest priority: its status may be this old
 MAX_STALE = 2               # sends given up on but still in a DNS lookup; no new one beyond this
 STALE_EXIT_S = 600.0        # at that limit this long (nothing at all can be sent): exit, systemd restarts
 UNREMOVABLE_RETRY_S = 60.0
@@ -170,6 +171,9 @@ class Alerts(Service):
                              "watcher": status_files.status_path("watcher", self.run_dir),
                              "manager": status_files.status_path("manager", self.run_dir),
                              "power": paths["power_status_file"]}
+        # The offload service is an observer like this one: its status is read for two conditions and
+        # one line of the summary, and never holds the summary back.
+        self.offload_status = status_files.status_path("offload", self.run_dir)
         self.collections_root = config["manager"]["gates"]["data"]["root"]
         n = cfg["ntfy"]
         self.ntfy = {"server": n["server"], "topic": n["topic"], "token": n["token"]}
@@ -217,6 +221,7 @@ class Alerts(Service):
         self._scan_wanted = None    # uptime at which the summary first waited for a scan
         self._scan_earlier = None   # a scan's answer, read again as the manager's state changed meanwhile
         self._reads = {}
+        self._offload = None
         self._followed = set()      # event logs read once already by this process
         self._settled_since = None  # uptime since which the other services' status has been usable
         self._unsettled_now = []
@@ -381,6 +386,8 @@ class Alerts(Service):
         self._reads = {name: status_files.read_status(path, self.config["status"]["stale_after_s"],
                                                       wall=self._wall, uptime=self._uptime, boot_id=self.boot_id)
                        for name, path in self.status_files.items()}
+        self._offload = status_files.read_status(self.offload_status, OFFLOAD_STALE_S, wall=self._wall,
+                                                 uptime=self._uptime, boot_id=self.boot_id)
         if self.boot is None:
             self.boot = self._boot_number()
         alerts = []
@@ -493,6 +500,7 @@ class Alerts(Service):
 
     def _conditions(self, now):
         states = L.condition_states(self._reads, self.cond_cfg, self.conditions.entries)
+        states.update(L.offload_states(self._offload, self.cond_cfg))
         before = json.dumps(self.conditions.entries, sort_keys=True)
         out = [(a, None) for a in self.conditions.update(now, states)]
         tel = self._reads["telemetry"]
@@ -652,6 +660,9 @@ class Alerts(Service):
                             + (f"; warnings: {', '.join(sorted(warnings))}" if warnings else "") + ".")
         else:
             services.append(f"Power service: NOT RUNNING ({pwr.state}).")
+        line = L.offload_line(self._offload)
+        if line:
+            services.append(line)
         config_warnings = sum(len(_texts(x.data.get("config_warnings"))) for x in (tel, wat, man) if x.ok)
         config_warnings += len(self.config_warnings)
         if config_warnings:

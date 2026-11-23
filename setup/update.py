@@ -25,8 +25,8 @@ What it does, in this order (details, refusals and power cuts: setup/UPDATING.md
  4. Records the commit being left (state.json, written with fsync before anything changes).
  5. Stops the alerts service and the radar manager, checks out ORCA and this repository,
     syncs, and rebuilds .venv if uv.lock changed.
- 6. Restarts telemetry, then the safety watcher, then the manager, then alerts. The power
-    service, gpsd and the receiver check are never touched.
+ 6. Restarts telemetry, then the safety watcher, then the manager, then alerts, then the
+    offload service. The power service, gpsd and the receiver check are never touched.
  7. Waits for each restarted service to be active with a fresh status file from a new
     process, as healthy as before, and still so after a settle time; then runs
     setup/check.py and compares its FAIL lines with those of step 3.
@@ -63,9 +63,10 @@ from radar_runner.common import status as status_files  # noqa: E402  (standard 
 
 TELEMETRY, WATCHER = "radar-telemetry.service", "radar-watcher.service"
 MANAGER, ALERTS = "radar-manager.service", "radar-alerts.service"
+OFFLOAD = "radar-offload.service"
 # Restart order. Unit: (status file name, the age at which its readers stop trusting the file).
 SERVICES = {TELEMETRY: ("telemetry", 3.0), WATCHER: ("watcher", 5.0),
-            MANAGER: ("manager", 5.0), ALERTS: ("alerts", 10.0)}
+            MANAGER: ("manager", 5.0), ALERTS: ("alerts", 10.0), OFFLOAD: ("offload", 10.0)}
 STOP_FIRST = (ALERTS, MANAGER)      # stopped before the checkout, started again last
 UPDATE_UNIT = "radar-update"
 DEFAULT_STATE_DIR = "/var/lib/radar-runner/user/update"
@@ -632,7 +633,7 @@ class Updater:
 
         active = [unit for unit in SERVICES if self.is_active(unit)]
         before = {unit: self.read(unit) for unit in active}
-        self.log(f"running now, and restarted later: {', '.join(active) or 'none of the four services'}")
+        self.log(f"running now, and restarted later: {', '.join(active) or 'none of the services'}")
         base_fails = self.run_check()
         if base_fails is None and not recovery:
             raise Refusal("setup/check.py could not be run to its end before the update, so there is nothing to "
