@@ -44,6 +44,7 @@ class Manager(Service):
         self.check_settings, refused = turnon.Settings.from_config(config)
         self.config_warnings += refused
         self.last_check = None                  # the last turn-on check's summary (turnon.py)
+        self._last_time_base = None             # of the last collection that asked for PPS time (_time_base)
         # The GPS motion trigger: only when it is enabled. Disabled, nothing of it runs.
         self.motion = None
         if L.AUTO in logic_cfg.sources:
@@ -302,6 +303,7 @@ class Manager(Service):
             self._record({"event": "collection", **data})
         elif name == "started":
             self.logic.started(now)
+            self._time_base(data)
         elif name == "ended":
             self._record({"event": "ended", **data})
             self.logic.ended(now, data)
@@ -314,6 +316,22 @@ class Manager(Service):
                 self.log.error("the amplifier was not made safe: %s", data.get("detail"))
                 if data.get("status") == ampsafe.ASSUME_ENABLED:
                     self.logic.amp_unsafe(now, data.get("detail", ""))
+
+    def _time_base(self, data):
+        """An event when a collection that should have PPS time has none, and one when the PPS is back.
+
+        Only at a change, so that a missing PPS cable is one alert and not one per collection.
+        """
+        t = data.get("timing") if isinstance(data.get("timing"), dict) else {}
+        base = t.get("time_base")
+        if not t.get("requested") or base == self._last_time_base:
+            return
+        if base == "host":
+            self._record({"event": "no_pps", "collection": data.get("collection"), "reason": t.get("reason"),
+                          "clock_synced": t.get("clock_synced")})
+        elif self._last_time_base == "host":
+            self._record({"event": "pps_back", "collection": data.get("collection")})
+        self._last_time_base = base
 
     def _act(self):
         """Carry out what the logic decided. Returns True if there was anything."""
@@ -349,6 +367,9 @@ class Manager(Service):
                 "gate %s: %s", event.get("gate"), "ok" if event.get("ok") else event.get("reason"))
         elif name == "ended" and event.get("failure"):
             self.log.warning("run ended: %s", event.get("failure"))
+        elif name == "no_pps":
+            self.log.warning("collection %s has no PPS time (the radar runs on host time): %s",
+                             event.get("collection"), event.get("reason"))
         elif name == "turn_on_check":
             (self.log.info if event.get("passed") is not False and not event.get("warnings") else self.log.warning)(
                 "turn-on check, collection %s: %s", event.get("collection"), event.get("text"))

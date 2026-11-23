@@ -208,6 +208,18 @@ def manager_alert(event, previous=None, error_rate_warn=None):
         return Alert("manager.turn_on_check", LOW, "turn-on check failed (record only)",
                      f"The turn-on check failed and the radar started anyway: {_text(event, 'reason')}"
                      + (f" (collection {_text(event, 'collection')})" if _text(event, "collection") else ""))
+    if name == "no_pps":
+        clock = "" if event.get("clock_synced") is not False else " The Pi's clock was not synchronised either."
+        return Alert("manager.no_pps", DEFAULT, "radar records without PPS time",
+                     f"The radar runs, on the Pi's time instead of GPS time: {_text(event, 'reason') or 'no reason given'}."
+                     " Is the PPS cable on the SDR's REF port? Collections are flagged no_pps_time until it is back; "
+                     "this alert is not repeated for each of them." + clock
+                     + (f" First: collection {_text(event, 'collection')}." if _text(event, "collection") else ""))
+    if name == "pps_back":
+        return Alert("manager.pps_back", LOW, "radar records have PPS time again",
+                     "The radar set its time at a PPS edge again"
+                     + (f" (collection {_text(event, 'collection')})." if _text(event, "collection") else "."),
+                     clears="manager.no_pps")
     if name == "fault_cleared":
         return Alert(f"manager.fault_cleared.{kind}", LOW, f"radar fault cleared: {kind}",
                      f"Fault {kind} cleared by {_text(event, 'by') or 'unknown'}.", clears=f"manager.fault.{kind}")
