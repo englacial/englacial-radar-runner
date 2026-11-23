@@ -5,6 +5,7 @@ colours come from the page's stylesheet (classes s1, s2, grid, ink; see
 pages.CSS), or from `standalone_style()` for an SVG file on its own. Every
 number is formatted here and every text passed in is escaped.
 """
+import math
 from html import escape
 
 W, H = 480, 170
@@ -66,12 +67,14 @@ def line_plot(title, series, x0, x1, *, x_ticks=(), gap=None, marks=(), standalo
         out.append(f'<text x="{LEFT}" y="{(TOP + BOTTOM) // 2}">no rows{escape(" " + note if note else "")}</text></svg>')
         return "".join(out)
     lo, hi = min(ys), max(ys)
-    if hi - lo < 1e-9:
-        pad = abs(hi) * 0.05 or 1.0
-        lo, hi = lo - pad, hi + pad
-    else:
-        pad = (hi - lo) * 0.08
-        lo, hi = lo - pad, hi + pad
+    # Never a y axis narrower than 2 % of the level: the steps of a quiet reading would look like swings.
+    least = max(abs(lo), abs(hi)) * 0.02 or 1.0
+    if hi - lo < least:
+        mid = (lo + hi) / 2
+        lo, hi = mid - least / 2, mid + least / 2
+    pad = (hi - lo) * 0.08
+    lo, hi = lo - pad, hi + pad
+    decimals = max(0, min(6, 1 - int(math.floor(math.log10(hi - lo)))))
     span_x = (x1 - x0) or 1.0
 
     def px(x):
@@ -83,7 +86,7 @@ def line_plot(title, series, x0, x1, *, x_ticks=(), gap=None, marks=(), standalo
     for i in range(3):
         y = lo + (hi - lo) * i / 2
         out.append(f'<line class="grid" x1="{LEFT}" y1="{py(y):.1f}" x2="{RIGHT}" y2="{py(y):.1f}"/>'
-                   f'<text x="{LEFT - 4}" y="{py(y) + 4:.1f}" text-anchor="end">{number(y)}</text>')
+                   f'<text x="{LEFT - 4}" y="{py(y) + 4:.1f}" text-anchor="end">{y:.{decimals}f}</text>')
     for x, text in x_ticks:
         if x0 <= x <= x1:
             anchor = "end" if px(x) > RIGHT - 20 else "middle"

@@ -108,15 +108,14 @@ def sample(directory, name, since_uptime, points):
                 lo = mid
         rows, seen = [], set()
         span = max(size - lo, 0)
-        offsets = [lo + span * i // points for i in range(points)] + [max(size - BLOCK + 1, floor)]
-        for offset in offsets:
-            found = _line_at(fd, offset, floor)
-            if offset == offsets[-1] and found:       # the last whole line in the last block
-                while True:
-                    later = _line_at(fd, found[0] + 1, floor)
-                    if later is None:
-                        break
-                    found = later
+        candidates = [_line_at(fd, lo + span * i // points, floor) for i in range(points)]
+        last = _line_at(fd, max(size - BLOCK + 1, floor), floor)
+        while last is not None:                 # on to the last whole line of the last block
+            later = _line_at(fd, last[0] + 1, floor)
+            if later is None:
+                break
+            last = later
+        for found in candidates + [last]:
             if found is None or found[0] in seen:
                 continue
             seen.add(found[0])
