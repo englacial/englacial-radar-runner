@@ -477,3 +477,40 @@ offload:
   gcs:
     bucket: "-"               # the bucket's name
     credentials_file: "-"     # the service account's JSON key (root:englacial, mode 0640)
+
+# -----------------------------------------------------------------------------
+# The status page (radar_runner/web/README.md). Read only: it answers GET and
+# HEAD and takes no commands. THERE IS NO PASSWORD: whoever reaches the port
+# over the network (the truck's local network, Tailscale) sees the pages. The
+# network is the only protection.
+web:
+  enabled: true               # false: the service runs, says "disabled" and does not listen
+  listen: ["0.0.0.0", "::"]   # addresses to listen on; these two = every interface. One Tailscale or LAN
+                              # address here limits the page to that interface
+  port: 8080
+  loop_interval_s: 1.0        # how often web.json is rewritten and overdue requests are ended
+  data_root: /mnt/nvme/radar-runner   # its collections/, telemetry/ and previews/ are read
+  data_mount: /mnt/nvme       # must be a mount point ("-": no check)
+  max_connections: 8          # requests served at one time; further ones are closed at once
+  request_timeout_s: 15.0     # a request, from its connection to its last byte, at most
+  refresh_s: 10               # the status page reloads itself this often
+  collections_shown: 50       # the newest ones, on the collections page
+  telemetry_hours: 6.0        # the plots cover this much of the current boot
+  plot_points: 240            # rows read per sensor log for one set of plots
+
+# -----------------------------------------------------------------------------
+# Data previews for the status page (radar_runner/preview/README.md). It reads
+# the collections and writes small images to <data_root>/previews/. Off until
+# its effect on the radar's late commands has been measured on the bench.
+preview:
+  enabled: false              # false: the service runs, says "disabled" and does nothing.
+                              # Set true in /etc/radar-runner/local.yaml after the bench test in its README
+  loop_interval_s: 1.0        # how often preview.json is rewritten
+  interval_s: 30.0            # one preview this often
+  data_root: /mnt/nvme/radar-runner   # reads <data_root>/collections/, writes <data_root>/previews/
+  data_mount: /mnt/nvme       # must be a mount point ("-": no check)
+  window_s: 600.0             # the echogram of a collection in progress covers its last ... seconds
+  columns: 300                # records read for one echogram at most (its width in pixels)
+  rows: 400                   # its height in pixels at most
+  max_read_mb: 16             # data read for one preview at most
+  keep: 50                    # previews are kept for the newest ... collections

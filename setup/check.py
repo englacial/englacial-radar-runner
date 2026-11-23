@@ -1452,6 +1452,95 @@ def _(name):
             report(FAIL, "offload settings", problem)
 
 
+section("setup.sh: web and previews")
+
+
+def observer_unit(name, unit):
+    """The unit file as in the repository, enabled and running, and nothing depending on it."""
+    mine = read(os.path.join(REPO, "systemd", unit))
+    theirs = read(f"/etc/systemd/system/{unit}")
+    check(name, theirs is not None and mine == theirs,
+          "not installed" if theirs is None else f"identical to systemd/{unit}" if mine == theirs
+          else f"differs from systemd/{unit}")
+    enabled, active = unit_state(unit)
+    check(unit, (enabled, active) == ("enabled", "active"), f"{enabled}, {active}", "enabled, active")
+    rc, text, err = run("systemctl", "show", "-p", "RequiredBy,RequisiteOf,BoundBy,WantedBy", unit)
+    if rc != 0:
+        raise Skip(f"systemctl show: {err or text}")
+    props = dict(line.split("=", 1) for line in text.split("\n") if "=" in line)
+    needed_by = [u for key in ("RequiredBy", "RequisiteOf", "BoundBy") for u in props.get(key, "").split()]
+    wanted_by = [u for u in props.get("WantedBy", "").split() if u != "multi-user.target"]
+    check(f"no other unit depends on {unit}", not needed_by and not wanted_by,
+          ", ".join(needed_by + wanted_by) or "none", "none (multi-user.target only wants it)")
+
+
+@item("radar-web.service unit file")
+def _(name):
+    observer_unit(name, "radar-web.service")
+
+
+@item("web status file")
+def _(name):
+    r = status_files.read_status(status_files.status_path("web"), 60.0)
+    if not r.ok:
+        report(FAIL, name, f"{r.state}: {r.error}")
+        return
+    d = r.data
+    check(name, True, f"fresh ({r.age_s:.1f} s old)")
+    if d.get("state") == "disabled":
+        report(INFO, "status page", "disabled: web.enabled is false")
+        return
+    listening = d.get("listening") or {}
+    check("status page listens", d.get("state") == "listening",
+          f"{d.get('state')}: " + (", ".join(f"{a} port {p}" for a, p in listening.items()) or "nowhere")
+          + (f"; {d['detail']}" if d.get("detail") else ""), "every address of web.listen")
+    for problem in d.get("config_warnings") or []:
+        if "web" in problem:
+            report(FAIL, "web settings", problem)
+    if not listening:
+        return
+    # One request, to this host itself: the page answers and says it is not to be stored.
+    import urllib.request
+    address, port = next(iter(sorted(listening.items())))
+    host = {"0.0.0.0": "127.0.0.1", "::": "[::1]"}.get(address, f"[{address}]" if ":" in address else address)
+    try:
+        with urllib.request.urlopen(f"http://{host}:{int(port)}/api/status.json", timeout=5) as answer:
+            body = json.loads(answer.read(1 << 20))
+            stored = answer.headers.get("Cache-Control")
+        check("status page answers", isinstance(body.get("services"), dict) and stored == "no-store",
+              f"http://{host}:{port}/api/status.json: {len(body.get('services') or {})} status files, "
+              f"Cache-Control {stored}")
+    except (OSError, ValueError) as e:
+        report(FAIL, "status page answers", f"http://{host}:{port}/api/status.json: {e}")
+
+
+@item("radar-preview.service unit file")
+def _(name):
+    observer_unit(name, "radar-preview.service")
+
+
+@item("preview status file")
+def _(name):
+    r = status_files.read_status(status_files.status_path("preview"), 60.0)
+    if not r.ok:
+        report(FAIL, name, f"{r.state}: {r.error}")
+        return
+    d = r.data
+    check(name, True, f"fresh ({r.age_s:.1f} s old)")
+    if d.get("state") == "disabled":
+        report(INFO, "previews", "disabled: preview.enabled is false (radar_runner/preview/README.md, \"Enabling\")")
+        return
+    check("previews", d.get("state") not in ("error", "no_data_drive"),
+          f"{d.get('state')}" + (f": {d['detail']}" if d.get("detail") else ""))
+    last = d.get("last") or {}
+    if last:
+        report(INFO, "last preview", f"{last.get('collection')}: {last.get('cpu_s')} s of processor time"
+               + (f"; {last['problem']}" if last.get("problem") else ""))
+    for problem in d.get("config_warnings") or []:
+        if "preview" in problem:
+            report(FAIL, "preview settings", problem)
+
+
 section("setup.sh: time (chrony, fake-hwclock)")
 
 

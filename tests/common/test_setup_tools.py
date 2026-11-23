@@ -244,7 +244,10 @@ def test_check_script_runs_and_reports_every_item():
                  "radar-alerts.service unit file", "alertctl command", "alerts status file",
                  # stage 9
                  "radar-offload.service unit file", "offloadctl command", "rclone package", "offload key file",
-                 "offload status file"):
+                 "offload status file",
+                 # stage 10
+                 "radar-web.service unit file", "web status file", "radar-preview.service unit file",
+                 "preview status file"):
         assert name in r.stdout, name
 
 

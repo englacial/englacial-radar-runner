@@ -664,10 +664,11 @@ alerts_put_unit() {
     return 1
 }
 
-# The unit and the command of a service that only observes (alerts, offload):
-# installed, enabled and started without waiting; a running one is never
-# restarted or stopped. Nothing here stops the setup: a problem is reported and
-# the remaining steps run.   observer_service NAME COMMAND "note for the first start"
+# The unit and the command of a service that only observes (alerts, offload,
+# web, preview): installed, enabled and started without waiting; a running one
+# is never restarted or stopped. Nothing here stops the setup: a problem is
+# reported and the remaining steps run. COMMAND "" = the service has no command.
+#   observer_service NAME COMMAND "note for the first start"
 observer_service() {
     local name=$1 ctl=$2 first_note=$3
     local unit=/etc/systemd/system/radar-$name.service link=/usr/local/bin/$ctl
@@ -678,7 +679,9 @@ observer_service() {
     fi
     [ "$CHANGED" -eq 0 ] || RELOAD_NEEDED=1
     have=$(readlink "$DESTDIR$link" 2>/dev/null || true)
-    if [ "$have" = "$target" ]; then
+    if [ -z "$ctl" ]; then
+        :
+    elif [ "$have" = "$target" ]; then
         ok "$link points to $target"
     else
         [ -z "$have" ] || log "           $link points to $have"
@@ -784,6 +787,28 @@ step_offload_service() {
     fi
     observer_service offload offloadctl \
         "once started it idles (\"disabled\") until offload.enabled is true in /etc/radar-runner/local.yaml"
+}
+
+# (p) The web service (stage 10): the read-only status page. Its unit only; it
+# has no command. Enabled and started like the other observers. It listens on
+# web.port (8080) on every interface and has no password: the network is its
+# only protection (radar_runner/web/README.md).
+step_web_service() {
+    step "Web service unit (the read-only status page)"
+    observer_ready || return 0
+    observer_service web "" \
+        "once started it serves the status page on port 8080 of every interface (web.listen, web.port), without a password"
+}
+
+# (q) The preview service (stage 10): small images of the radar data for the
+# status page. Its unit only. It does nothing until preview.enabled is true in
+# /etc/radar-runner/local.yaml (radar_runner/preview/README.md: after the bench
+# test of the late-command rate).
+step_preview_service() {
+    step "Preview service unit (data previews for the status page)"
+    observer_ready || return 0
+    observer_service preview "" \
+        "once started it idles (\"disabled\") until preview.enabled is true in /etc/radar-runner/local.yaml"
 }
 
 # (j) Time. chrony takes time from gpsd and, when the internet is up, from
@@ -1060,6 +1085,8 @@ step_watcher_service
 step_manager
 step_alerts_service
 step_offload_service
+step_web_service
+step_preview_service
 [ "$OPT_NVME" -eq 0 ] || optional_nvme_by_label
 [ "$OPT_HOLD" -eq 0 ] || optional_hold_packages
 step_time           # the last two: the only steps that need the internet

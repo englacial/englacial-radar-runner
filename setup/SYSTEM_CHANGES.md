@@ -684,6 +684,35 @@ relying on it.
   `sudo apt-get remove rclone`. The record on the data drive stays: it is what
   says which files are in the bucket.
 
+### 18. Web service (the status page) and preview service
+
+- **What:** `systemd/radar-web.service` and `systemd/radar-preview.service`
+  copied to `/etc/systemd/system/`, each enabled and started if it is not
+  enabled yet (a running one is never restarted or stopped). Neither has a
+  command in `/usr/local/bin`. Neither can stop the setup: a problem is
+  reported and the rest runs. Added 2026-11-23 (stage 10).
+- **Why and how it works:** `radar_runner/web/README.md`,
+  `radar_runner/preview/README.md`. The web service answers GET and HEAD on
+  port 8080 of every interface (`web.listen`, `web.port`) and writes only
+  `/run/radar-runner/user/web.json`; its unit makes everything else read-only
+  (`ProtectSystem=strict`, no write path on the data drive), with `Nice=19`,
+  `CPUQuota=50%`, `IOSchedulingClass=idle`, `MemoryMax=200M`, `TasksMax=64`.
+  The preview service writes `/run/radar-runner/user/preview.json` and, on the
+  data drive, `/mnt/nvme/radar-runner/previews/`; `collections/`, `telemetry/`
+  and `offload/` are read-only to it; `Nice=19`, `CPUQuota=10%`,
+  `IOSchedulingClass=idle`, `MemoryMax=200M`. No other unit depends on either.
+- **Side effect:** **an open port without a password.** From the first start
+  the status page is readable by every device that reaches port 8080: the
+  truck's local network and the tailnet. It shows no position and nothing from
+  the secrets file. The preview service does nothing until
+  `preview: {enabled: true}` is in `/etc/radar-runner/local.yaml` (after the
+  bench test in its README).
+- **Verify:** `setup/check.py` (section "setup.sh: web and previews");
+  `curl -s http://127.0.0.1:8080/api/status.json`
+- **Revert:** `sudo systemctl disable --now radar-web radar-preview && sudo rm /etc/systemd/system/radar-web.service /etc/systemd/system/radar-preview.service && sudo systemctl daemon-reload`.
+  `/mnt/nvme/radar-runner/previews/` may be deleted. To keep the service but
+  close the port: `web: {enabled: false}` in `/etc/radar-runner/local.yaml`.
+
 ## Optional: only with a flag, after deciding
 
 ### `--nvme-by-label`: mount the data drive by label

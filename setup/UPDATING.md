@@ -183,6 +183,12 @@ first brings it changes `systemd/` and so needs `--allow-protected`, then
 `sudo setup/setup.sh` (which also installs rclone; needs the internet), then the key and
 the settings of `radar_runner/offload/README.md`, "Installing on a unit".
 
+The web service (`radar-web.service`) and the preview service (`radar-preview.service`)
+are restarted after it, in that order, and verified in the same way when they were running
+(any state they report counts as healthy: the preview service idles while it is disabled).
+The release that first brings them changes `systemd/` and so needs `--allow-protected`,
+then `sudo setup/setup.sh`, which installs and starts both.
+
 Not protected, but worth knowing (the tool prints a note): a changed `setup/setup.sh` installs nothing until it is run; `tools/pps_check/` is not
 rebuilt; `setup/gps_receiver.py` takes effect at the next start of gpsd; ORCA is built by
 the manager at each start, so a moved ORCA needs nothing else.

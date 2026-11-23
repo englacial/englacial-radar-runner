@@ -1,0 +1,62 @@
+# Radar web: the read-only status page (GET and HEAD only). It reads the status
+# files, the collections and the sensor logs, and writes only its own status.
+# Documentation: radar_runner/web/README.md
+
+[Unit]
+Description=Radar status page (read only)
+Documentation=file:///home/englacial/englacial-radar-runner/radar_runner/web/README.md
+# Ordered after the data drive and the network stack, but it needs neither:
+# without the drive the pages say so, and an address that is not there yet is
+# tried again. No Wants= or Requires= on anything, and no other unit depends
+# on this one: it is an observer, and its failure changes nothing for the
+# other services.
+After=local-fs.target mnt-nvme.mount network.target
+# No start-rate limit: systemd never gives up restarting it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=englacial
+Group=englacial
+WorkingDirectory=/home/englacial/englacial-radar-runner
+# -B: no __pycache__ in the checkout. -u: unbuffered output.
+ExecStart=/home/englacial/englacial-radar-runner/.venv/bin/python -B -u -m radar_runner.web
+Restart=always
+RestartSec=10
+# The loop only publishes the status and ends overdue requests; the requests
+# are served by other threads and never hold it up. No ping for 120 s: kill it
+# and restart. Long, because this unit is last in line for the processor.
+WatchdogSec=120
+WatchdogSignal=SIGKILL
+TimeoutStartSec=30
+# A stop closes the listening sockets and exits at once. The power service
+# forces the power-off 10 s after asking for it: this unit must never be what
+# it waits for, so after 5 s systemd kills what is left.
+TimeoutStopSec=5
+KillMode=control-group
+# It must never take anything from the radar: lowest processor priority and a
+# small share when the cores are contended, at most half of one core whatever
+# is asked of it, disk reads only when nobody else wants the drive, a memory
+# limit, a limit on threads, and first in line for the kernel's out-of-memory
+# killer.
+Nice=19
+CPUWeight=10
+CPUQuota=50%
+IOSchedulingClass=idle
+IOWeight=10
+MemoryMax=200M
+TasksMax=64
+OOMScoreAdjust=500
+# It can write one place only: its status file. Everything else, the data
+# drive included, is read-only to it, and it cannot gain
+# privileges. It listens on an unprivileged port (web.port).
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/run/radar-runner/user
+ReadOnlyPaths=-/mnt/nvme
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
