@@ -500,6 +500,39 @@ DEFAULTS = {
             "credentials_file": "-",            # the service account's JSON key (root:englacial, mode 0640)
         },
     },
+    # ---------------------------------------------------------------------------
+    # The status page (radar_runner/web/README.md). Read only: GET and HEAD, no commands.
+    # There is no password: whoever reaches the port over the network sees the pages.
+    "web": {
+        "enabled": True,                        # false: the service runs, says "disabled" and does not listen
+        "listen": ["0.0.0.0", "::"],            # addresses to listen on; these two = every interface (LAN, Tailscale)
+        "port": 8080,
+        "loop_interval_s": 1.0,                 # how often web.json is rewritten and overdue requests are ended
+        "data_root": "/mnt/nvme/radar-runner",  # its collections/, telemetry/ and previews/ are read
+        "data_mount": "/mnt/nvme",              # must be a mount point ("-": no check)
+        "max_connections": 8,                   # requests served at one time; further ones are closed at once
+        "request_timeout_s": 15.0,              # a request, from its connection to its last byte, at most
+        "refresh_s": 10,                        # the status page reloads itself this often
+        "collections_shown": 50,                # the newest ones, on the collections page
+        "telemetry_hours": 6.0,                 # the plots cover this much of the current boot
+        "plot_points": 240,                     # rows read per sensor log for one set of plots
+    },
+    # ---------------------------------------------------------------------------
+    # Data previews for the status page (radar_runner/preview/README.md). Reads the
+    # collections, writes small images to <data_root>/previews/. Off until its
+    # effect on the radar's late commands has been measured on the bench.
+    "preview": {
+        "enabled": False,                       # false: the service runs, says "disabled" and does nothing
+        "loop_interval_s": 1.0,                 # how often preview.json is rewritten
+        "interval_s": 30.0,                     # one preview this often
+        "data_root": "/mnt/nvme/radar-runner",  # reads <data_root>/collections/, writes <data_root>/previews/
+        "data_mount": "/mnt/nvme",              # must be a mount point ("-": no check)
+        "window_s": 600.0,                      # the echogram of a collection in progress covers its last ... seconds
+        "columns": 300,                         # records read for one echogram at most (its width in pixels)
+        "rows": 400,                            # its height in pixels at most
+        "max_read_mb": 16,                      # data read for one preview at most
+        "keep": 50,                             # previews are kept for the newest ... collections
+    },
 }
 
 # Sections that a later stage will define. A file may already contain them;
@@ -526,11 +559,39 @@ _MINIMUM = {
     "offload.rclone.list_timeout_s": 30.0,
     "offload.rclone.upload_timeout_s": 60.0,
     "alerts.conditions.offload_stalled_s": 600.0,
+    "web.port": 1,
+    "web.loop_interval_s": 0.2,
+    "web.max_connections": 1,
+    "web.request_timeout_s": 1.0,
+    "web.refresh_s": 2,
+    "web.collections_shown": 1,
+    "web.telemetry_hours": 0.1,
+    "web.plot_points": 10,
+    "preview.loop_interval_s": 0.2,
+    "preview.interval_s": 5.0,                          # 0 would read the data without pause
+    "preview.window_s": 1.0,
+    "preview.columns": 2,
+    "preview.rows": 16,
+    "preview.max_read_mb": 1,
+    "preview.keep": 1,
 }
 # Upper limits: a larger value is lowered to the limit, with a warning.
-_MAXIMUM = {"manager.gps_log.stop_wait_s": 5.0}       # the end of every run waits for it
+_MAXIMUM = {
+    "manager.gps_log.stop_wait_s": 5.0,                 # the end of every run waits for it
+    # The work of one request, and of one preview, stays small whatever a file says.
+    "web.port": 65535,
+    "web.max_connections": 64,
+    "web.request_timeout_s": 120.0,
+    "web.collections_shown": 500,
+    "web.telemetry_hours": 48.0,
+    "web.plot_points": 1000,
+    "preview.columns": 1000,
+    "preview.rows": 1000,
+    "preview.max_read_mb": 256,
+    "preview.keep": 1000,
+}
 # Lists whose entries must all be text; otherwise the list is refused.
-_TEXT_LISTS = {"manager.gps_log.messages", "offload.rclone.extra_args"}
+_TEXT_LISTS = {"manager.gps_log.messages", "offload.rclone.extra_args", "web.listen"}
 
 _TYPE_NAMES = {bool: "true or false", int: "a whole number", float: "a number", str: "text",
                list: "a list", dict: "a section"}
