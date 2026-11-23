@@ -90,18 +90,25 @@ def services_table(services):
     return table(rows)
 
 
-def previews(name, images, info, running):
-    """The preview images of one collection, or why there are none."""
+def previews(name, images, info, on):
+    """The preview images of one collection, or why there are none. `on`: the preview service is at work."""
+    if not images and isinstance(info, dict) and info.get("problem"):
+        return f'<p class="muted">No preview: {e(info["problem"])}.</p>'
     if not images:
-        return "<p class=\"muted\">" + ("No preview of this collection yet." if running else
-                                         "Previews are off (preview.enabled is false), or the preview service "
-                                         "is not running.") + "</p>"
+        return "<p class=\"muted\">" + ("No preview of this collection (yet)." if on else
+                                         "Previews are off (preview.enabled is false, or the preview service "
+                                         "is not running).") + "</p>"
     out = []
     if info:
         out.append(table({k: v for k, v in info.items() if isinstance(v, (str, int, float)) and not isinstance(v, bool)}))
     for image in images:
         out.append(f'<p><img src="/collections/{e(name)}/{e(image)}" alt="{e(image)} of {e(name)}"></p>')
     return "".join(out)
+
+
+def previews_on(status):
+    section = status["sections"].get("Previews", {})
+    return bool(section.get("known")) and section.get("rows", {}).get("state") not in ("disabled", "stopped")
 
 
 def status_page(status, refresh_s, preview=None):
@@ -121,7 +128,7 @@ def status_page(status, refresh_s, preview=None):
         cards.append(card(title, table(section["rows"])))
     if preview is not None:
         name, images, info = preview
-        cards.append(card(f"Preview of {name}", previews(name, images, info, True)))
+        cards.append(card(f"Preview of {name}", previews(name, images, info, previews_on(status))))
     body = state + warnings_box(status["warnings"]) + f'<div class="grid">{"".join(cards)}</div>'
     return page("status", status["unit"], body, refresh_s, stamp(status))
 
@@ -149,7 +156,7 @@ def collection_page(status, d, running):
         meta = f"<pre>{e(json.dumps(d['meta'], indent=1, ensure_ascii=False))}</pre>"
     listing = table(dict(d["files"])) + ("<p class=\"muted\">More files than are listed.</p>" if d["more_files"] else "")
     body = ('<p><a href="/collections">All collections</a></p><div class="grid">'
-            + card("Preview", previews(d["name"], d["images"], d["preview"], running))
+            + card("Preview", previews(d["name"], d["images"], d["preview"], previews_on(status)))
             + card("Files", listing) + card("collection.json", meta) + "</div>")
     return page(d["name"], status["unit"], body, 30 if running else None, stamp(status))
 

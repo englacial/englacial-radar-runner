@@ -251,6 +251,14 @@ def test_preview_images_are_shown_and_served_when_they_are_whole(rig):
     assert (code, kind, body) == (200, "image/svg+xml", SVG)
 
 
+def test_a_collection_without_data_says_why_it_has_no_preview(rig):
+    rig.collection(C1)
+    d = preview(rig, C1)
+    (d / "preview.json").write_text(json.dumps({"final": True, "problem": "no data <b>"}))
+    page = rig.page(f"/collections/{C1}")
+    assert "No preview: no data &lt;b&gt;." in page and "Previews are off" not in page
+
+
 @pytest.mark.parametrize("name, content", [
     ("echogram_png", b""), ("echogram_png", PNG[:-5]), ("echogram_png", b"GIF89a" + PNG), ("echogram_png", SVG),
     ("trace_svg", b""), ("trace_svg", SVG[:-8]), ("trace_svg", b"<html>" + SVG),
@@ -269,7 +277,11 @@ def test_an_image_cut_short_by_a_power_cut_or_not_an_image_is_not_served(rig, na
 def test_the_status_page_shows_the_preview_of_the_collection_in_progress(rig):
     rig.collection(C3, {"end": None, "boot_id": BOOT_NOW})
     rig.fresh(manager=manager_status(state="running", radar={"active": True, "collection": C3}))
-    assert "No preview of this collection yet." in rig.page("/")
+    assert "Previews are off" in rig.page("/")
+    rig.write("preview", {"state": "following", "detail": C3})
+    assert "No preview of this collection (yet)." in rig.page("/")
+    rig.write("preview", {"state": "disabled", "detail": "preview.enabled is false"})
+    assert "Previews are off" in rig.page(f"/collections/{C3}")
     preview(rig, C3, echogram_png=PNG)
     assert f'<img src="/collections/{C3}/echogram.png"' in rig.page("/")
     # A collection name in the manager's status that is not one is not used as a path.
