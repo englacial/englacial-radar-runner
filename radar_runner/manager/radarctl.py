@@ -23,6 +23,7 @@ environment variable RADARCTL_SOCKET names another.
 import argparse
 import json
 import os
+import select
 import socket
 import sys
 import time
@@ -194,5 +195,36 @@ def main(argv=None):
         return NOT_RUNNING
 
 
+# The next two are a copy of radar_runner/common/cli.py, which says more: nothing is imported from
+# this repository here.
+
+def stdout_reader_gone():
+    try:
+        poll = select.poll()
+        poll.register(sys.stdout.fileno(), 0)
+        return bool(poll.poll(0))       # an error or a hang-up is reported without being asked for
+    except (OSError, ValueError):
+        return False
+
+
+def run(main):
+    """sys.exit(main()), quiet when the reader of the standard output has gone (radarctl status | head)."""
+    try:
+        try:
+            code = main()
+        except SystemExit as e:     # argparse after --help: its text may not be written yet
+            code = e.code
+        sys.stdout.flush()
+    except BrokenPipeError:
+        if not stdout_reader_gone():
+            raise
+        try:        # nothing more can go to stdout; keep Python's own flush at exit from failing too
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
+        code = 141
+    sys.exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run(main)
