@@ -580,7 +580,7 @@ _MAXIMUM = {
     "manager.gps_log.stop_wait_s": 5.0,                 # the end of every run waits for it
     # The work of one request, and of one preview, stays small whatever a file says.
     "web.port": 65535,
-    "web.max_connections": 64,
+    "web.max_connections": 32,                          # the unit allows 64 threads in all (TasksMax)
     "web.request_timeout_s": 120.0,
     "web.collections_shown": 500,
     "web.telemetry_hours": 48.0,
