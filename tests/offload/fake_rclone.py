@@ -90,7 +90,6 @@ def main():
             return 1
         with open(src, "rb") as f:
             data = f.read()
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
         if mode == "hang":
             with open(os.path.join(control, "hanging"), "w") as f:
                 f.write(str(os.getpid()))
@@ -104,6 +103,7 @@ def main():
             return 0
         if mode == "corrupt":
             data = data[:-1] + b"X" if data else b"X"
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         tmp = os.path.join(os.path.dirname(dst), f".upload-{os.getpid()}")
         with open(tmp, "wb") as f:
             f.write(data)
