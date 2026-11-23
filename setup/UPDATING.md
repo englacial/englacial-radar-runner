@@ -176,6 +176,13 @@ The reset tool is not rebuilt by the tool on purpose. A new build of the program
 shuts the amplifier down is tested with the amplifier before anything depends on it, and
 a failed build must not remove the working binary.
 
+The offload service (`radar-offload.service`) is not among the services the tool restarts
+and verifies: it is an observer, and it keeps running the code it started with until the
+next power-up (every day) or `sudo systemctl restart radar-offload`. The release that
+first brings it changes `systemd/` and so needs `--allow-protected`, then
+`sudo setup/setup.sh` (which also installs rclone; needs the internet), then the key and
+the settings of `radar_runner/offload/README.md`, "Installing on a unit".
+
 Not protected, but worth knowing (the tool prints a note): a changed `setup/setup.sh` installs nothing until it is run; `tools/pps_check/` is not
 rebuilt; `setup/gps_receiver.py` takes effect at the next start of gpsd; ORCA is built by
 the manager at each start, so a moved ORCA needs nothing else.
