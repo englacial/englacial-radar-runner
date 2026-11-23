@@ -442,6 +442,17 @@ Known and open, in addition to the list above:
 - The card image is from 2026-11-20 06:16 to 06:47 UTC (repository at 4a661fc). It was not taken again; `docs/units/englacial-radar-1/README.md` says how a card made from it is brought to the present state, and `LAB_UNIT_CARD.md` and `setup/NEW_UNIT.md` how the second unit's card is made from it with `setup/new_unit_image.py` (whose loop-device part has not yet run on a real image).
 - Under processor load the late-command rate rises (8.1 % in one run with test suites running beside the radar).
 
+# Status at 2026-11-23 (lab unit `englacial-radar-2`: stages 8 to 10 built, not yet bench-tested)
+
+Built and merged on the lab unit against stand-ins; no stage below has met its "Done when" yet, and nothing here is on `englacial-radar-1`.
+
+- Release and update tool: `bin/radar-update` (`setup/UPDATING.md`). Tested against stand-ins only; the live rehearsal on the lab unit is outstanding.
+- Stage 8, PPS timing: ORCA proposal `docs/orca-proposals/0004-pps-time.patch` (not approved, not applied; compile-checked only) and the manager side behind `manager.pps.enabled` (off). Bench tests: `radar_runner/manager/README.md`, "Record times: bench tests".
+- Stage 9, offload: `radar-offload` behind `offload.enabled` (off). The service account was refused by the bucket (403 on list and create), so no real upload has been made. Bench tests: `radar_runner/offload/README.md`.
+- Stage 10, web interface: `radar-web` (read-only page, port 8080, no password) and `radar-preview` behind `preview.enabled` (off). Neither has run as its unit. Bench tests: the two READMEs.
+- Small fixes: quoted or escaped `LABEL=` in the fstab line, command-line tools quiet on a closed pipe, a test race.
+- Checked and left for a decision: the `get_throttled` kernel warning (hwmon gives under-voltage only); the radar's output log has no size limit (about 1.5 GB/h if every chirp reports an error; only the free-space gate stops it); nothing writes "a copy of the sensor readings" into a collection directory (the per-boot logs are found by boot and uptime from `collection.json`).
+
 # Implementation stages
 
 Stages are in priority order. The parts that are hardest to fix remotely come first, and nothing transmits through the amplifier under this repository's control until the safety watcher exists. Later stages can be pushed out over Starlink.
