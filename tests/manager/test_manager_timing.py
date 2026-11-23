@@ -70,7 +70,7 @@ def test_an_orca_without_the_patch_prints_nothing_and_the_time_base_is_host():
     assert flags == ["no_pps_time"] and t["time_base"] == "host" and t["epoch_utc"] is None
     assert "0004" in t["reason"]
     t, flags = lines(requested=False)
-    assert flags == ["no_pps_time"] and "manager.pps.enabled is false" in t["reason"]
+    assert flags == [] and t["time_base"] == "host" and "manager.pps.enabled is false" in t["reason"]
 
 
 @pytest.mark.parametrize("synced, flags", [(True, []), (False, ["clock_unsynchronised"]), (None, [])])
@@ -136,12 +136,12 @@ def test_the_low_power_run_of_the_turn_on_check_does_not_wait_for_a_pps():
 
 # ------------------------------------------------------------------ a collection
 
-def test_by_default_the_key_is_not_written_and_the_collection_is_flagged(env, events, runner):
+def test_by_default_the_key_is_not_written_and_the_collection_is_not_flagged(env, events, runner):
     info = run_and_stop(env, events, runner, record_s=0.1)
     assert info["failure"] == ""
     assert limits.PPS_KEY not in radar_config(env)["DEVICE"]
     meta = env.metadata()
-    assert meta["flags"] == ["no_pps_time"]
+    assert meta["flags"] == []
     assert meta["timing"]["time_base"] == "host" and meta["timing"]["requested"] is False
     assert meta["timing"]["epoch_utc"] is None and meta["timing"]["clock_synced"] is True
     assert "[PPS]" not in stdout_text(env.collection_dir())
@@ -266,7 +266,7 @@ def test_no_event_when_pps_time_is_not_asked_for_or_is_there(env):
         env.config["manager"]["pps"]["enabled"] = True      # read by the runner at each start
         mgr.cycle()
         assert mgr.events("no_pps") == [] and mgr.events("pps_back") == []
-        assert [m["flags"] for m in map(env.metadata, range(2))] == [["no_pps_time"], []]
+        assert [m["flags"] for m in map(env.metadata, range(2))] == [[], []]
     finally:
         mgr.stop()
 

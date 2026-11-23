@@ -191,7 +191,7 @@ def test_metadata_is_valid_from_the_start_and_completed_at_the_end(env, events, 
     time.sleep(0.2)
     meta = env.metadata()                       # as a reader finds it after a hard power cut
     assert meta["end"] is None and meta["recording_started"]["uptime_s"] > 0
-    assert meta["trigger"] == "button" and meta["flags"] == ["no_amp_telemetry", "no_pps_time"]
+    assert meta["trigger"] == "button" and meta["flags"] == ["no_amp_telemetry"]
     assert meta["boot"] == 1 and meta["sequence"] == 1 and meta["name"] == env.collections()[0]
     assert meta["usb_speed_mbps"] == 5000
     runner.add_flag("something_later")
@@ -202,7 +202,7 @@ def test_metadata_is_valid_from_the_start_and_completed_at_the_end(env, events, 
     assert end["how"] == "stopped" and end["reason"] == "done" and end["exit_status"] == 0
     assert end["killed"] is False and end["amp_safe"] is True and end["amp_safe_command_run"] is False
     assert end["data_files_closed"] >= 1
-    assert meta["flags"] == ["no_amp_telemetry", "no_pps_time", "something_later"]
+    assert meta["flags"] == ["no_amp_telemetry", "something_later"]
     assert end["uptime_s"] >= meta["recording_started"]["uptime_s"] >= meta["created"]["uptime_s"]
 
 

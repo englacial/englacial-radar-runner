@@ -470,8 +470,8 @@ stays internal and only its time is set from the PPS. That needs ORCA with
 
 | `manager.pps.enabled` | ORCA | What happens |
 |---|---|---|
-| false | any | `DEVICE.pps_time` is not in the radar's config (removed if the requested config has it). Flag `no_pps_time`, no alert. With an unpatched ORCA `timing.epoch_utc` is null: the only time is the stamp on the `[START]` line |
-| true | without the patch | the key is written and ignored. As above, plus the alert "radar records without PPS time" once |
+| false | any | `DEVICE.pps_time` is not in the radar's config (removed if the requested config has it). `timing.time_base` `host`; no flag, no alert. With an unpatched ORCA `timing.epoch_utc` is null: the only time is the stamp on the `[START]` line |
+| true | without the patch | the key is written and ignored. As above, plus the flag `no_pps_time` and the alert "radar records without PPS time" once |
 | true | patched, PPS seen | the SDR's time 0 is a PPS edge. `timing.time_base` `pps`, no flag |
 | true | patched, no PPS edge in 2.5 s, or the Pi's clock too far from the PPS, or the check after setting fails | the radar starts as without PPS, at most 2.5 s later. `time_base` `host`, `timing.reason`, flag `no_pps_time`, the alert once |
 

@@ -91,7 +91,7 @@ def settle(timing):
     elif timing["time_base"] == "host" and not timing["reason"]:
         timing["reason"] = "the radar gave no reason"
     flags = []
-    if timing["time_base"] != "pps":
+    if timing["requested"] and timing["time_base"] != "pps":     # not asked for: as intended, no flag
         flags.append(NO_PPS_FLAG)
     if timing["clock_synced"] is False:
         flags.append(CLOCK_FLAG)

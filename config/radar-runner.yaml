@@ -188,7 +188,7 @@ manager:
     # PER UNIT. true: DEVICE.pps_time: true is written into the radar's config.
     # Only an ORCA with docs/orca-proposals/0004 acts on it; another ignores it,
     # and every collection is then flagged no_pps_time and the alerts service
-    # says so once. false: records are on the Pi's time; flagged, no alert.
+    # says so once. false: records are on the Pi's time; no flag, no alert.
     enabled: false
 
   # Raw GPS log for PPK in every collection (radar_runner/gpsraw/README.md).
