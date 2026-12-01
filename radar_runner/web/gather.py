@@ -313,7 +313,8 @@ def _system(ok, now):
             warnings.append(f"{_text(name)} {_text(_get(source, 'health'))}: {_text(_get(source, 'reason'))}")
     warnings += [f"Pi throttled now: {x}" for x in _list(pi.get("throttled_now"))]
     if logging.get("reason"):
-        warnings.append(f"sensor logs: {_text(logging.get('location'))}: {_text(logging['reason'])}")
+        warnings.append(f"sensor logs: {_text(logging.get('directory')) or _text(logging.get('location'))}: "
+                        f"{_text(logging['reason'])}")
     if pi.get("health") != "ok":
         return {"readings": f"unknown ({_text(pi.get('reason')) or _text(pi.get('health'))})"}, warnings
     rows = _clean({
@@ -322,7 +323,7 @@ def _system(ok, now):
         "Pi temperature": _num(values.get("soc_temp_c"), "°C", 1),
         "load (1 min)": _num(values.get("load1"), digits=2),
         "memory available": _num(values.get("mem_avail_mb"), "MB"),
-        "sensor logs": _text(logging.get("location")),
+        "sensor logs": _text(logging.get("directory")) or _text(logging.get("location")),
         "rows dropped": _num(logging.get("rows_dropped")) if logging.get("rows_dropped") else None,
     })
     return rows, warnings
