@@ -37,7 +37,7 @@ def test_fresh_status_files_give_the_state_the_trigger_and_the_collection(rig):
     assert s["sections"]["Alerts"]["rows"]["queue"] == "2 waiting (at most 200)"
     assert s["sections"]["Time and GPS"]["rows"]["clock synchronised"] == "yes"
     assert s["sections"]["Time and GPS"]["rows"]["GPS fix"] == "3D"
-    assert s["sections"]["System and disk"]["rows"]["data drive free"] == "912.3 GB"
+    assert s["sections"]["System and disk"]["rows"]["data drive free"].startswith("912.3 GB / ")
     assert s["sections"]["Power and UPS"]["rows"]["capacitor"] == "5.16 V"
     assert s["sections"]["Previews"]["rows"] == {"state": "off (not running)"}
     assert s["warnings"] == [] and s["unit"] == "test-unit"

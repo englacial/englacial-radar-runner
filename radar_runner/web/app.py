@@ -116,12 +116,26 @@ class App:
         def build():
             status = gather.gather(self.config, wall=self._wall, uptime=self._uptime, boot_id=self.boot_id,
                                    hostname=self._hostname)
-            try:
-                self._radar_rows(status)
-            except Exception:
-                logging.getLogger("web").exception("error in the radar card's last run or triggers")
+            for add in (self._radar_rows, self._disk_rows):
+                try:
+                    add(status)
+                except Exception:
+                    logging.getLogger("web").exception("error in a row that the status files do not carry")
             return status
         return self._cached("status", "status", build)
+
+    def _disk_rows(self, status):
+        """The size of each drive after its free space ("953.3 GB / 953.9 GB"): telemetry publishes only the free space."""
+        rows = status["sections"].get("System and disk", {}).get("rows", {})
+        mount = self.cfg["data_mount"]
+        for key, path in (("data drive free", mount if mount != "-" else self.data_root), ("SD card free", "/")):
+            if key not in rows or (key == "data drive free" and self.data_problem()):
+                continue
+            try:
+                st = os.statvfs(path)
+            except OSError:
+                continue
+            rows[key] = f"{rows[key]} / {st.f_blocks * st.f_frsize / 1e9:.1f} GB"
 
     def _radar_rows(self, status):
         """Two rows of the Radar card that the manager's status file does not carry.

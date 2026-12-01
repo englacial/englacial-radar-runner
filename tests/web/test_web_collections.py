@@ -300,3 +300,10 @@ def test_the_radar_card_names_the_enabled_triggers_and_dates_the_last_run(rig):
     assert rows["last run"] == f"2026-11-20T00:00:00Z for 10 min, stopped: stop by command ({C1})"
     page = rig.page("/")
     assert "triggers enabled" in page and "for 10 min" in page
+
+
+def test_the_disk_rows_give_the_size_of_each_drive_after_the_free_space(rig):
+    rows = rig.app.status()["sections"]["System and disk"]["rows"]
+    for key in ("data drive free", "SD card free"):
+        free, total = rows[key].split(" / ")
+        assert free.endswith(" GB") and total.endswith(" GB") and float(total.split()[0]) > 0
