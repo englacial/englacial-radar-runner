@@ -259,3 +259,16 @@ def test_long_texts_and_long_lists_are_cut(rig):
     assert len(s["sections"]["Radar"]["rows"]["detail"]) <= gather.MAX_TEXT + 3
     assert len(s["sections"]["Radar"]["rows"]["not ready"]) == gather.MAX_ITEMS
     assert len(rig.get("/")[1]) < 60000
+
+
+def test_the_amplifier_pin_is_shutdown_active_or_unknown(rig):
+    def pin(**manager):
+        rig.fresh(manager=manager_status(**manager))
+        rig.app._cache.clear()
+        status = rig.app.status()
+        return status["sections"]["Radar"]["rows"]["amplifier pin"], [w["text"] for w in status["warnings"]]
+    assert pin(sdr_state="safe")[0] == "shutdown"
+    value, warnings = pin(sdr_state="unknown", state="running", radar={"active": True, "collection": "x"})
+    assert value == "active" and not any("amplifier pin" in w for w in warnings)
+    value, warnings = pin(sdr_state="unknown")
+    assert value == "unknown (may be active)" and any("not known to be shut down" in w for w in warnings)

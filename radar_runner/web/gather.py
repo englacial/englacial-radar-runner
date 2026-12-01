@@ -123,8 +123,8 @@ def _radar(ok, now):
         warnings.append(f"FAULT {_text(fault.get('kind'))}: {_text(fault.get('reason'))}")
     warnings += [f"not ready: {r}" for r in _list(m.get("not_ready"))]
     warnings += [f"collection flag: {f}" for f in _list(radar.get("flags"))]
-    if m.get("sdr_state") == "unknown":
-        warnings.append(f"amplifier pin not known to be safe ({_text(m.get('sdr_state_why'))})")
+    if m.get("sdr_state") == "unknown" and not radar.get("active"):    # with the radar running it is in use
+        warnings.append(f"amplifier pin not known to be shut down ({_text(m.get('sdr_state_why'))})")
     if m.get("sdr_state_problem"):
         warnings.append(f"SDR state: {_text(m['sdr_state_problem'])}")
     if m.get("amp_enabled_while_idle"):
@@ -158,7 +158,11 @@ def _radar(ok, now):
         "automatic start": (f"{_text(auto.get('source'))} says {_text(auto.get('state'))}"
                             + (", blocked until stationary" if auto.get("blocked") else "")
                             if auto.get("enabled") else "off"),
-        "amplifier pin": _text(m.get("sdr_state")),
+        # The manager's record is "safe" or "unknown" (manager/ampsafe.py). While its radar runs the pin
+        # is in use: "active". Unknown with no radar running is neither, and is said so (and warned of).
+        "amplifier pin": ("shutdown" if m.get("sdr_state") == "safe" else
+                          "active" if m.get("sdr_state") == "unknown" and radar.get("active") else
+                          "unknown (may be active)" if m.get("sdr_state") == "unknown" else _text(m.get("sdr_state"))),
     })
     return rows, warnings
 
