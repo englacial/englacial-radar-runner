@@ -50,7 +50,7 @@ def page(title, unit, body, refresh_s=None, stamp=""):
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"{refresh}<title>{e(unit)}: {e(title)}</title><style>{CSS}</style></head><body>"
             f"<header><h1>{e(unit)}: {e(title)}</h1><nav>{nav}</nav>"
-            f"<div class=\"muted\">{e(stamp)} Read only.</div></header>{body}</body></html>")
+            f"<div class=\"muted\">{e(stamp)}</div></header>{body}</body></html>")
 
 
 def _value(value):
@@ -70,7 +70,15 @@ def card(title, inner):
 
 
 def stamp(status):
-    return f"{status.get('time_utc')} (the Pi's clock), up {status.get('uptime_s')} s."
+    return f"{status.get('time_utc')} (Pi system time), up {_uptime(status.get('uptime_s'))}."
+
+
+def _uptime(seconds):
+    """931678.4 -> "10 d 18 h 47 min"."""
+    if type(seconds) not in (int, float) or seconds < 0:
+        return "unknown"
+    minutes = int(seconds // 60)
+    return f"{minutes // 1440} d {minutes // 60 % 24} h {minutes % 60} min"
 
 
 def warnings_box(warnings):
