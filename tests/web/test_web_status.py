@@ -272,3 +272,17 @@ def test_the_amplifier_pin_is_shutdown_active_or_unknown(rig):
     assert value == "active" and not any("amplifier pin" in w for w in warnings)
     value, warnings = pin(sdr_state="unknown")
     assert value == "unknown (may be active)" and any("not known to be shut down" in w for w in warnings)
+
+
+def test_the_watchers_pin_row_is_shutdown_state_and_the_status_files_card_is_last(rig):
+    def row(**pin):
+        watcher = dict(FRESH["watcher"](), conditions={"pin": pin})
+        rig.fresh(watcher=watcher)
+        rig.app._cache.clear()
+        return rig.app.status()["sections"]["Safety watcher"]["rows"]
+    rows = row(state="ok", record_safe=True)
+    assert rows["shutdown_state"] == "shutdown" and "pin" not in rows
+    assert row(state="ok", record_safe=False)["shutdown_state"] == "not_shutdown"
+    assert row(state="unknown", record_safe=False)["shutdown_state"] == "not_shutdown (watcher: unknown)"
+    page = rig.page("/")
+    assert page.rindex("<h2>") == page.index("<h2>Status files</h2>")

@@ -131,12 +131,11 @@ def status_page(status, refresh_s, preview=None):
         state = f'<div class="state">{e(headline)}</div>'
     else:
         state = f'<div class="state bad">Radar: UNKNOWN ({e(rows.get("state"))})</div>'
-    cards = [card("Status files", services_table(status["services"]))]
-    for title, section in status["sections"].items():
-        cards.append(card(title, table(section["rows"])))
+    cards = [card(title, table(section["rows"])) for title, section in status["sections"].items()]
     if preview is not None:
         name, images, info = preview
         cards.append(card(f"Preview of {name}", previews(name, images, info, previews_on(status))))
+    cards.append(card("Status files", services_table(status["services"])))
     body = state + warnings_box(status["warnings"]) + f'<div class="grid">{"".join(cards)}</div>'
     return page("status", status["unit"], body, refresh_s, stamp(status))
 

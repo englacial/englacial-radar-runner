@@ -191,6 +191,10 @@ def _watcher(ok, now):
             "radar process": _yes(_get(w, "radar", "running"), "running", "none")}
     for name, c in list(_dict(w.get("conditions")).items())[:MAX_ITEMS]:
         c = _dict(c)
+        if name == "pin":       # the amplifier pin as the watcher has it: its record says shut down, or does not
+            rows["shutdown_state"] = ("shutdown" if c.get("record_safe") is True else "not_shutdown") \
+                + ("" if c.get("state") == "ok" else f" (watcher: {_text(c.get('state')) or 'unknown'})")
+            continue
         value = _num(c.get("value"), digits=3)
         rows[_text(name)] = (_text(c.get("state")) or "unknown") + (f" ({value})" if value else "") \
             + (f": {_text(c['reason'])}" if c.get("reason") else "")
