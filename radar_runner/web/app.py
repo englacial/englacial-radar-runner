@@ -113,8 +113,49 @@ class App:
     # ------------------------------------------------------------------ the pages' data
 
     def status(self):
-        return self._cached("status", "status", lambda: gather.gather(
-            self.config, wall=self._wall, uptime=self._uptime, boot_id=self.boot_id, hostname=self._hostname))
+        def build():
+            status = gather.gather(self.config, wall=self._wall, uptime=self._uptime, boot_id=self.boot_id,
+                                   hostname=self._hostname)
+            try:
+                self._radar_rows(status)
+            except Exception:
+                logging.getLogger("web").exception("error in the radar card's last run or triggers")
+            return status
+        return self._cached("status", "status", build)
+
+    def _radar_rows(self, status):
+        """Two rows of the Radar card that the manager's status file does not carry.
+
+        "triggers enabled": manager.triggers of this service's own config (the same files the manager
+        read at its start), with what the motion trigger says when it is one of them. "last run": when
+        the newest collection that is not in progress started, how long it recorded and how it ended,
+        from its collection.json.
+        """
+        radar = status["sections"].get("Radar", {})
+        if not radar.get("known"):
+            return
+        rows, out = radar["rows"], {}
+        triggers = self.config["manager"]["triggers"]
+        enabled = ", ".join(name for name in ("button", "command", "gps") if triggers.get(name) is True) or "none"
+        current, last = gather.current_collection(status), None
+        root = os.path.join(self.data_root, "collections")
+        if not self.data_problem():
+            name = next((n for n in colls.names(root)[0][:2] if n != current), None)
+            if name:
+                row = colls.summary(root, name, current, self.boot_id)
+                if row.get("start"):
+                    last = (f"{row['start']}" + (f" for {row['duration']}" if row.get("duration") else "")
+                            + f", {row['ended']} ({name})")
+        for key, value in rows.items():
+            if key == "automatic start":
+                out["triggers enabled"] = enabled if value == "off" else f"{enabled} ({value})"
+            elif key == "last run" and last:
+                out[key] = last
+            else:
+                out[key] = value
+        if last and "last run" not in out:
+            out["last run"] = last
+        radar["rows"] = out
 
     def _collections(self, status):
         def build():

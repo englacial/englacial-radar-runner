@@ -75,7 +75,7 @@ def test_thousands_of_collections_only_the_newest_are_read(rig, monkeypatch):
     page = rig.page("/collections")
     assert time.monotonic() - started < 5.0
     assert "The newest 50 of 3000 collections." in page
-    assert read == newest                                # 50 files read, not 3000
+    assert read == newest[:1] + newest                   # 50 files read, not 3000; one more for "last run"
     assert page.count('<a href="/collections/b') == 50 and "b00030_s050_" not in page
 
 
@@ -288,3 +288,15 @@ def test_the_status_page_shows_the_preview_of_the_collection_in_progress(rig):
     rig.fresh(manager=manager_status(state="running", radar={"active": True, "collection": "../../etc"}))
     page = rig.page("/")
     assert "Preview of" not in page and "<img" not in page
+
+
+def test_the_radar_card_names_the_enabled_triggers_and_dates_the_last_run(rig):
+    rig.collection(C1)
+    rig.collection(C3, {"end": None, "boot_id": BOOT_NOW})
+    rig.fresh(manager=manager_status(state="running", radar={"active": True, "collection": C3}))
+    rows = rig.app.status()["sections"]["Radar"]["rows"]
+    assert rows["triggers enabled"] == "button, command" and "automatic start" not in rows
+    # The collection in progress is not the last run: the one before it is.
+    assert rows["last run"] == f"2026-11-20T00:00:00Z for 10 min, stopped: stop by command ({C1})"
+    page = rig.page("/")
+    assert "triggers enabled" in page and "for 10 min" in page
