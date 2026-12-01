@@ -142,7 +142,7 @@ def status_page(status, refresh_s, preview=None):
 
 
 def collections_page(status, listing):
-    head = ("Collection", "Started (UTC)", "Length", "How it ended", "Flags", "Trigger", "Time base", "Size", "Offloaded")
+    head = ("Collection", "Started (UTC)", "Length", "Stop condition", "Flags", "Trigger", "Time base", "Size", "Offloaded")
     rows = []
     for c in listing["collections"]:
         cells = (f'<a href="/collections/{e(c["name"])}">{e(c["name"])}</a>', e(c.get("start")), e(c.get("duration")),
