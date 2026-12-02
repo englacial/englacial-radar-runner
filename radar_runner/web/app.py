@@ -21,13 +21,15 @@ Secrets. The pages show chosen fields of the status files, none of which
 carries a value from /etc/radar-runner/secrets.yaml. As a second line, every
 text answer is passed through `scrub`: any value of the secrets file that
 this service's own config holds (ntfy server, topic and token, the bucket,
-the key file's path) is replaced by "[hidden]" wherever it appears.
+the key file's path) is replaced by "[hidden]" wherever it appears. A bucket
+named like the unit is not hidden: the unit's name is the title of every page.
 """
 import html
 import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 
@@ -58,11 +60,12 @@ PLOTS = (
 NOT_SHOWN = re.compile(r"lat|lon|alt|gps_Date|gps_Time|rtc", re.I)
 
 
-def secret_values(config):
+def secret_values(config, shown=()):
+    """The values to hide. One that equals a name in `shown` (the unit's own name, the title of every page) is not hidden."""
     out = set()
     for section, group, key in SECRET_SETTINGS:
         value = config.get(section, {}).get(group, {}).get(key)
-        if isinstance(value, str) and value != "-" and len(value) >= MIN_SECRET:
+        if isinstance(value, str) and value != "-" and len(value) >= MIN_SECRET and value not in shown:
             out.update((value, html.escape(value, quote=True), json.dumps(value)[1:-1],
                         json.dumps(value, ensure_ascii=False)[1:-1]))
     return sorted(out, key=len, reverse=True)
@@ -75,7 +78,7 @@ class App:
         self._wall, self._uptime, self._monotonic, self._hostname = wall, uptime, monotonic, hostname
         self.boot_id = status_files.current_boot_id() if boot_id is None else boot_id
         self.data_root = self.cfg["data_root"]
-        self.secrets = secret_values(config)
+        self.secrets = secret_values(config, shown=(hostname or socket.gethostname(),))
         self._cache = {}                # key -> (built at, value)
         self._locks = {}
         self._guard = threading.Lock()

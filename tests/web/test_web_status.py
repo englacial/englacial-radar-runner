@@ -298,3 +298,13 @@ def test_the_logo_is_also_the_browser_tabs_icon(rig):
     assert '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' in rig.page("/")
     status, kind, body = rig.app.respond("/favicon.svg")
     assert status == 200 and kind == "image/svg+xml" and body.startswith(b"<svg") and b"<script" not in body
+
+
+def test_a_bucket_named_like_the_unit_does_not_hide_the_units_name(rig):
+    """Seen 2026-12-02: bucket englacial-radar-2 on unit englacial-radar-2, title "[hidden]: status"."""
+    from radar_runner.web import app as web_app
+    cfg = rig.config()
+    cfg["offload"]["gcs"]["bucket"] = "unit-name-7"
+    cfg["alerts"]["ntfy"]["topic"] = "topic-SECRET-9f2c"
+    assert web_app.secret_values(cfg, shown=("unit-name-7",)) == ["topic-SECRET-9f2c"]
+    assert "unit-name-7" in web_app.secret_values(cfg)
