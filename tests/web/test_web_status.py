@@ -292,3 +292,9 @@ def test_every_page_carries_the_logo_inline_and_loads_nothing_for_it(rig):
     for path in ("/", "/collections", "/telemetry"):
         page = rig.page(path)
         assert page.count('<svg class="logo"') == 1 and "<image" not in page and "href=\"http" not in page
+
+
+def test_the_logo_is_also_the_browser_tabs_icon(rig):
+    assert '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' in rig.page("/")
+    status, kind, body = rig.app.respond("/favicon.svg")
+    assert status == 200 and kind == "image/svg+xml" and body.startswith(b"<svg") and b"<script" not in body

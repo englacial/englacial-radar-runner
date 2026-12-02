@@ -6,6 +6,7 @@
     /collections/<name>/echogram.png, /trace.svg     the preview images
     /telemetry                      latest readings and plots
     /api/status.json                what the status page shows, as JSON
+    /favicon.svg                    the logo, for the browser tab
 
 Nothing else exists: any other path is "not found", and the query part of a
 path is ignored. The only part of a path that reaches the file system is a
@@ -254,6 +255,8 @@ class App:
                 if d is not None:
                     preview = (current, d["images"], d["preview"])
             return 200, HTML, pages.status_page(status, self.cfg["refresh_s"], preview)
+        if path == "/favicon.svg" and pages.LOGO:
+            return 200, "image/svg+xml", pages.LOGO.encode("utf-8")
         if path == "/api/status.json":
             return 200, JSON, json.dumps(self.status(), indent=1) + "\n"
         if path == "/collections":

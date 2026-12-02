@@ -23,6 +23,7 @@ def _logo():
 
 
 LOGO = _logo()
+ICON = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' if LOGO else ""     # the browser tab's icon
 
 NAV = (("/", "Status"), ("/collections", "Collections"), ("/telemetry", "Telemetry"), ("/api/status.json", "status.json"))
 
@@ -62,7 +63,7 @@ def page(title, unit, body, refresh_s=None, stamp=""):
     nav = "".join(f'<a href="{e(href)}">{e(text)}</a>' for href, text in NAV)
     return ("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            f"{refresh}<title>{e(unit)}: {e(title)}</title><style>{CSS}</style></head><body>"
+            f"{refresh}{ICON}<title>{e(unit)}: {e(title)}</title><style>{CSS}</style></head><body>"
             f"<header><h1>{LOGO}{e(unit)}: {e(title)}</h1><nav>{nav}</nav>"
             f"<div class=\"muted\">{e(stamp)}</div></header>{body}</body></html>")
 
