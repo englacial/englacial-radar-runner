@@ -347,7 +347,7 @@ def test_default_chunk_is_a_few_hundred_megabytes_at_most():
         n = L.pulses_per_file(config, MANAGER_DEFAULTS["data"]["chunk_mb"] * 1e6, MANAGER_DEFAULTS["data"]["chunk_max_s"])
         size = n / presums * L.record_bytes(config)
         seconds = n * 200e-6
-        assert size <= 128e6 and seconds <= 300.0
+        assert size <= 128e6 and seconds <= 900.0
 
 
 # ------------------------------------------- the fields ORCA really computes with

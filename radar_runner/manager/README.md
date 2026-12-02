@@ -567,8 +567,8 @@ then), chrony synchronised (`chronyc tracking`).
    between starts would be a wrongly chosen second: there must be none.
    `epoch_utc` in each is a whole number within 3 s after the manager's stamp
    on the `Creating the usrp device` line.
-5. Drift: one run of 15 minutes with `manager.data.chunk_max_s` at its
-   default (a report every 5 minutes). `drift_ppm` within the oscillator's
+5. Drift: one run of 45 minutes with `manager.data.chunk_max_s` at its
+   default (a report every 15 minutes). `drift_ppm` within the oscillator's
    2 ppm, and the `L - round(L)` of successive reports on one line.
 6. No PPS: pull the PPS cable from the REF port, start. The radar starts
    (2.5 s later than with PPS), `[PPS] not used: no PPS edge within 2.5 s`,

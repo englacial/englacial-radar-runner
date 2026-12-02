@@ -312,7 +312,7 @@ DEFAULTS = {
 
         "data": {
             "chunk_mb": 128.0,                  # the radar starts a new data file at about this size ...
-            "chunk_max_s": 300.0,               # ... or after this long, whichever is first
+            "chunk_max_s": 900.0,               # ... or after this long, whichever is first
             "log_part_mb": 32.0,                # the radar's output log is split into parts of this size; all is kept
         },
 
