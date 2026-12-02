@@ -136,9 +136,8 @@ class Rclone:
     # ---- running it
 
     def redact(self, text):
-        if self.bucket:
-            text = text.replace(self.bucket, "<bucket>")
-        return _ACCOUNT.sub("<account>", text)
+        text = _ACCOUNT.sub("<account>", text)     # first: an account named like the bucket must still match
+        return text.replace(self.bucket, "<bucket>") if self.bucket else text
 
     def _error_text(self, stderr):
         lines = [_LOG_PREFIX.sub("", line).strip() for line in stderr.splitlines() if line.strip()]

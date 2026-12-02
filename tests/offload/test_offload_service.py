@@ -467,6 +467,9 @@ def test_the_bucket_is_addressed_by_flags_and_environment_only(tmp_path):
     assert ls[:8] == ["/usr/bin/rclone", "lsjson", "--files-only", "--hash", "--hash-type", "md5", "--no-modtime",
                       "--no-mimetype"]
     assert r.redact("bucket some-bucket, sa-name@proj.iam.gserviceaccount.com") == "bucket <bucket>, <account>"
+    # An account with the bucket's name is hidden whole, its project included.
+    assert r.redact("some-bucket@proj.iam.gserviceaccount.com has no access to some-bucket") == \
+        "<account> has no access to <bucket>"
     cfg["unit_name"] = "lab"
     cfg["path_prefix"] = ""
     assert unit_path(cfg, "unit-7") == "lab"
