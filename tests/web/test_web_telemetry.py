@@ -140,7 +140,7 @@ def test_the_page_plots_the_last_hours_and_says_how_old_the_newest_row_is(rig):
     rig.sensor_log("ola", ["amp_temp_c", "degC", "amp_current_a", "amp_voltage_v", "gps_Lat"],
                    [(4000.0 + i, [30.0 + i / 1000, 20.0, 0.17, 27.9, 378418248]) for i in range(900)])
     page = rig.page("/telemetry")
-    assert page.count("<svg") == 9 and "Amplifier temperature (°C)" in page
+    assert page.count("<svg") == 9 + 1 and "Amplifier temperature (°C)" in page
     assert "newest row 1 s ago" in page and "newest row 101 s ago" in page          # pi, and the OLA that stopped
     assert "processor: 44" in page and "amplifier: 30.9" in page and "case: 20" in page
     assert "378418248" not in page
@@ -151,7 +151,8 @@ def test_the_page_plots_the_last_hours_and_says_how_old_the_newest_row_is(rig):
 def test_latest_readings_are_unknown_when_the_telemetry_status_is_stale(rig):
     from web_rig import telemetry_status
     rig.write("telemetry", telemetry_status(), age=60.0)
-    page = rig.page("/telemetry")
+    from radar_runner.web import pages
+    page = rig.page("/telemetry").replace(pages.LOGO, "")       # the logo's coordinates are numbers too
     assert "unknown: status file stale" in page and "50.5" not in page and "31.5" not in page
 
 

@@ -286,3 +286,9 @@ def test_the_watchers_pin_row_is_shutdown_state_and_the_status_files_card_is_las
     assert row(state="unknown", record_safe=False)["shutdown_state"] == "not_shutdown (watcher: unknown)"
     page = rig.page("/")
     assert page.rindex("<h2>") == page.index("<h2>Status files</h2>")
+
+
+def test_every_page_carries_the_logo_inline_and_loads_nothing_for_it(rig):
+    for path in ("/", "/collections", "/telemetry"):
+        page = rig.page(path)
+        assert page.count('<svg class="logo"') == 1 and "<image" not in page and "href=\"http" not in page

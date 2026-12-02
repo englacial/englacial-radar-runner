@@ -6,9 +6,23 @@ is put into a page any other way. One inline stylesheet, no script, nothing
 loaded from elsewhere.
 """
 import json
+import os
 from html import escape
 
 from . import plot
+
+
+def _logo():
+    """The logo as inline SVG (logo.svg beside this file); a page without it is still a page."""
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "logo.svg"), encoding="utf-8") as f:
+            text = f.read(8192).strip()
+        return text if text.startswith("<svg") and "<script" not in text else ""
+    except OSError:
+        return ""
+
+
+LOGO = _logo()
 
 NAV = (("/", "Status"), ("/collections", "Collections"), ("/telemetry", "Telemetry"), ("/api/status.json", "status.json"))
 
@@ -20,7 +34,7 @@ def _vars(c, extra):
 CSS = (
     _vars(plot.LIGHT, "--card:#ffffff;--bad:#b3261e;--badbg:#fdecea;--good:#0b6b0b") + plot.plot_css(plot.LIGHT)
     + "body{margin:0;padding:12px 16px;background:var(--bg);color:var(--ink);font:14px/1.4 sans-serif}"
-    "a{color:inherit}nav a{margin-right:14px}header{margin-bottom:10px}h1{font-size:18px;margin:0 0 4px}"
+    "a{color:inherit}nav a{margin-right:14px}header{margin-bottom:10px}h1{font-size:18px;margin:0 0 4px}.logo{vertical-align:middle;margin:0 8px 2px 0}"
     "h2{font-size:14px;margin:0 0 6px}.muted{color:var(--ink2)}"
     ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}"
     ".card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto}"
@@ -49,7 +63,7 @@ def page(title, unit, body, refresh_s=None, stamp=""):
     return ("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"{refresh}<title>{e(unit)}: {e(title)}</title><style>{CSS}</style></head><body>"
-            f"<header><h1>{e(unit)}: {e(title)}</h1><nav>{nav}</nav>"
+            f"<header><h1>{LOGO}{e(unit)}: {e(title)}</h1><nav>{nav}</nav>"
             f"<div class=\"muted\">{e(stamp)}</div></header>{body}</body></html>")
 
 
