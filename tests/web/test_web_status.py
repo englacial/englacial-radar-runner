@@ -308,3 +308,9 @@ def test_a_bucket_named_like_the_unit_does_not_hide_the_units_name(rig):
     cfg["alerts"]["ntfy"]["topic"] = "topic-SECRET-9f2c"
     assert web_app.secret_values(cfg, shown=("unit-name-7",)) == ["topic-SECRET-9f2c"]
     assert "unit-name-7" in web_app.secret_values(cfg)
+
+
+def test_an_upload_under_way_is_not_a_warning(rig):
+    """Seen 2026-12-02: "no progress for 86 s" during every upload of a large file."""
+    rig.fresh(offload=dict(FRESH["offload"](), state="uploading", stalled_for_s=86.0))
+    assert "no progress" not in rig.page("/")

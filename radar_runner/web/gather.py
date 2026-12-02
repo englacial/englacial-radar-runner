@@ -266,7 +266,9 @@ def _offload(ok, now):
         warnings.append(f"{conflicts['files']} files in conflict with the bucket (offloadctl list conflict)")
     if changed.get("files"):
         warnings.append(f"{changed['files']} files changed after their offload (offloadctl list changed)")
-    if o.get("stalled_for_s"):
+    # stalled_for_s counts from the last finished file, so it is above zero during every upload: a warning
+    # only from the time at which the alerts service would send one (3 h)
+    if (o.get("stalled_for_s") or 0) >= ok["config"]["alerts"]["conditions"]["offload_stalled_s"]:
         warnings.append(f"no progress for {duration(o['stalled_for_s'])} with files waiting and the bucket answering")
     if o.get("state") in ("error", "not_configured", "no_data_drive"):
         warnings.append(f"{_text(o.get('state'))}: {_text(o.get('detail'))}")
@@ -369,6 +371,7 @@ def gather(config, *, wall=time.time, uptime=status_files.boottime_s, boot_id=No
     now = uptime()
     reads = read_all(config, wall=wall, uptime=uptime, boot_id=boot_id)
     ok = {name: r.data for name, r in reads.items() if r.ok}
+    ok["config"] = config           # for the builders; not a service, no section has it as its source
     services, warnings, sections = {}, [], {}
     for name, r in reads.items():
         services[name] = {"status": r.state, "age_s": r.age_s if r.ok else None, "error": r.error}
