@@ -340,14 +340,14 @@ def test_pulses_per_file(presums, chunk_mb, max_s, expected):
     assert value == expected and value % presums == 0
 
 
-def test_default_chunk_is_a_few_hundred_megabytes_at_most():
+def test_default_chunk_is_4_gb_and_an_hour_at_most():
     config = L.load(fixture("run300_d05_soak"))
     for presums in (1, 10, 100, 1000):
         config["CHIRP"]["num_presums"] = presums
         n = L.pulses_per_file(config, MANAGER_DEFAULTS["data"]["chunk_mb"] * 1e6, MANAGER_DEFAULTS["data"]["chunk_max_s"])
         size = n / presums * L.record_bytes(config)
         seconds = n * 200e-6
-        assert size <= 128e6 and seconds <= 900.0
+        assert size <= 4000e6 and seconds <= 3600.0
 
 
 # ------------------------------------------- the fields ORCA really computes with

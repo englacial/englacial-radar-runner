@@ -301,8 +301,8 @@ manager:
     require_usb3: true        # after the start line the SDR must be at min_speed_mbps (sysfs)
 
   data:
-    chunk_mb: 128.0           # the radar starts a new data file at about this size ...
-    chunk_max_s: 900.0        # ... or after this long, whichever is first
+    chunk_mb: 4000.0         # the radar starts a new data file at about this size ...
+    chunk_max_s: 3600.0       # ... or after this long, whichever is first
     log_part_mb: 32.0         # the radar's output log is split into parts of this size; all is kept
 
   # Making the amplifier safe: the tool that drives the SDR's amplifier pin to the

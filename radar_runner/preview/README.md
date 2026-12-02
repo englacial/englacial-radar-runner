@@ -64,7 +64,7 @@ if not, there is no preview and `preview.json` says why.
   whole records before the size it has at that moment. So during the first
   data file the preview follows the radar by one round; after that it shows
   the data up to the last closed file, which is up to one data file behind
-  (`manager.data.chunk_max_s`, 900 s, or `chunk_mb`, whichever comes first).
+  (`manager.data.chunk_max_s`, one hour, or `chunk_mb`, whichever comes first).
 * **A collection that is over** (an `end`, or made in another boot): every
   file, whole records only, once. `preview.json` then says `"final": true` and
   the collection is not looked at again. One such collection per round, newest
