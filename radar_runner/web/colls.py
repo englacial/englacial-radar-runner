@@ -2,7 +2,8 @@
 
 Read only, and bounded: the names of at most MAX_NAMES directories are looked
 at, collection.json (at most 256 kB) is read for the newest `shown` only, and
-a collection's size is the sum of at most MAX_FILES directory entries. The
+a collection's size is the sum of at most MAX_FILES directory entries,
+its subdirectories included. The
 offload state comes from the end of the offload's record (at most
 RECORD_TAIL bytes): cheap, and enough for the newest collections; it counts
 the files the record names, so it says "at least".
@@ -62,13 +63,28 @@ def offloaded(data_root, wanted):
     return {name: len(done) for name, done in counts.items()}
 
 
+def tree(directory, limit=MAX_FILES, depth=3):
+    """(files, bytes, cut short?) of a collection with its subdirectories (turn_on_check/): what the offload counts."""
+    entries, more = files.listing(directory, limit)
+    count = sum(1 for e in entries if not e[1])
+    size = sum(e[2] for e in entries)
+    left = limit - len(entries)
+    for name, is_dir, _ in entries:
+        if is_dir:
+            if depth <= 1 or left <= 0:
+                more = True
+                continue
+            n, b, m = tree(os.path.join(directory, name), left, depth - 1)
+            count, size, more, left = count + n, size + b, more or m, left - n
+    return count, size, more
+
+
 def summary(root, name, current, boot_id):
     """One row of the list. `current`: the collection the manager says is in progress, or None."""
     directory = os.path.join(root, name)
     meta, problem = files.read_json(directory, META_FILE)
-    entries, more = files.listing(directory, MAX_FILES)
-    row = {"name": name, "size": _size(sum(size for _, _, size in entries)) + ("+" if more else ""),
-           "files": len([e for e in entries if not e[1]])}
+    count, size, more = tree(directory)
+    row = {"name": name, "size": _size(size) + ("+" if more else ""), "files": count}
     if meta is None:
         row.update(start=None, duration=None, ended=f"collection.json {problem}", flags=[], trigger=None, time_base=None)
         return row

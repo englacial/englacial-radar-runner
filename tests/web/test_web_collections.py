@@ -122,18 +122,20 @@ def test_a_data_drive_that_is_not_mounted_says_so(tmp_path):
 
 
 def test_the_offload_state_comes_from_the_end_of_the_record(rig):
-    rig.collection(C1, files={"rx_samps.bin.0": b"x", "rx_samps.bin.1": b"y"})
+    # files in a subdirectory are offloaded and counted on both sides (seen 2026-12-03: "at least 22 of 11 files")
+    rig.collection(C1, files={"rx_samps.bin.0": b"x", "rx_samps.bin.1": b"y", "turn_on_check/result.json": b"{}"})
     rig.collection(C2)
     (rig.data / "offload").mkdir()
     md5 = "0" * 32
-    lines = [f"2026-11-20T00:00:00Z ok 1 collections/{C1}/rx_samps.bin.0 md5:{md5}",
+    lines = [f"2026-11-20T00:00:00Z ok 2 collections/{C1}/turn_on_check/result.json md5:{md5}",
+             f"2026-11-20T00:00:00Z ok 1 collections/{C1}/rx_samps.bin.0 md5:{md5}",
              f"2026-11-20T00:00:01Z ok 1 collections/{C1}/rx_samps.bin.0 md5:{md5}",        # twice: counted once
              f"2026-11-20T00:00:02Z ok 9 collections/{C1}/collection.json md5:{md5}",
              f"2026-11-20T00:00:03Z conflict 9 collections/{C2}/collection.json md5:{md5} remote:1,md5:{md5}",
              f"2026-11-20T00:00:04Z ok 9 telemetry/b00007/x.csv md5:{md5}", "garbage", ""]
     (rig.data / "offload" / "offloaded.txt").write_text("\n".join(lines) + f"\n2026 ok 1 collections/{C2}/torn")
     rows = {r["name"]: r for r in rig.app._collections(rig.app.status())["collections"]}
-    assert rows[C1]["offloaded"] == "at least 2 of 3 files" and rows[C2]["offloaded"] == "at least 0 of 1 files"
+    assert rows[C1]["offloaded"] == "at least 3 of 4 files" and rows[C2]["offloaded"] == "at least 0 of 1 files"
 
 
 def test_a_huge_offload_record_is_read_from_its_end_only(rig, monkeypatch):
