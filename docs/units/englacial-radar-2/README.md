@@ -9,8 +9,8 @@ against `/etc/radar-runner/`):
 
 | File | Installed as | What it holds |
 |---|---|---|
-| `radar.yaml` | `/etc/radar-runner/radar.yaml` | The radar config, the same as the first unit's: `tx_gain` 40 (about +9 dBm at the amplifier output) |
-| `local.yaml` | `/etc/radar-runner/local.yaml` | The `tx_gain` cap of 70; the turn-on check on, blocking, with bounds from this unit's loopback |
+| `radar.yaml` | `/etc/radar-runner/radar.yaml` | The radar config, as the first unit's but `tx_gain` 30, for the field loopback (2026-12-17) |
+| `local.yaml` | `/etc/radar-runner/local.yaml` | The `tx_gain` cap of 70; the turn-on check on, record only, with bounds from the field loopback of 2026-12-17; offload on |
 | `power.toml` | `/etc/radar-runner/power.toml` | The power service, armed; identical to the first unit's |
 
 `/etc/radar-runner/secrets.yaml` came with the card: alerts go to the same ntfy topic as the

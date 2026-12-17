@@ -36,7 +36,7 @@ RF0:
   freq: 300e6                # [Hz] chirp centre
   lo_offset: -10e6           # [Hz] LO at 290 MHz
   rx_gain: 40
-  tx_gain: 40                # about +9 dBm (8 mW peak) at the amplifier output with VVA 3.488 V: the level of the turn-on check; 70 gives +39.1 dBm (8 W)
+  tx_gain: 30                # about +9 dBm (8 mW peak) at the amplifier output with VVA 3.488 V: the level of the turn-on check; 70 gives +39.1 dBm (8 W)
   bw: 56e6                   # [Hz]
   tx_ant: TX/RX
   rx_ant: RX2
