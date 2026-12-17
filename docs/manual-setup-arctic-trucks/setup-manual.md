@@ -48,11 +48,16 @@ The black duffel bag contains:
     - 2x N to SMA adapter (backup only)
 - SORA Tools kit:
     - Extra coax cables
-    - SMA torque wrench
-    - Screwdriver kit
-    - 6 mm allen key (for antennas)
-    - SMA Attenuators and spare SMA pass-throughs
     - Desiccant packs
+    - Needle nose pliers, tweezers
+    - 6 mm allen key (for antennas)
+    - Spare pre-flashed MicroSD card for the radar
+    - USB A to C cable
+    - SMA Attenuators and spare SMA pass-throughs
+    - 10 ft SMA cable for loopback tests
+    - Screwdriver kit
+    - SMA torque wrench
+    - Zip ties
     - Stickers :)
 
 ### Leaving things behind
@@ -141,7 +146,7 @@ Note that the antenna needs to be oriented with the back reflector at the top an
 
     | Parts / tools | Where to find it |
     |---|---|
-    | SORA radar box | Blue Pelican case |
+    | SORA radar box | Blue Pelican case (the entire case is the radar box) |
 
 3. Using your choice of ratchet straps or NRS straps (I prefer the NRS straps), loosely strap each element down. For the radar case, it may be useful to go through the handles to secure it.
 
@@ -244,7 +249,7 @@ Note that the antenna needs to be oriented with the back reflector at the top an
 
     Once everything is set, you can rotate the switch on the back panel of the radar box. The red power light should turn on immediately. Within about two minutes, you should get a solid yellow ready light.
 
-    The radar contains a small computer (a Raspberry Pi) and a supercapacitor backup power. This allows it to stay alive for about a minute after losing power to safely shut down. You can turn off the system by simply turning the switch off or cutting power from the truck, however **please try to avoid turning it off within 5 minutes of turning it on**. For the safe shutdown to work, the system needs to be fully booted and the capacitor bank needs to charge.
+    The radar contains a small computer (a Raspberry Pi) and a supercapacitor backup power. This allows it to stay alive for about a minute after losing power to safely shut down. You can turn off the system by simply turning the switch off or cutting power from the truck, however **please try to avoid turning it off within 15 minutes of turning it on after it has been powered off for a while**. If the radar was running recently, it's fine to turn it off after 5 minutes. For the safe shutdown to work, the system needs to be fully booted and the capacitor bank needs to charge.
 
 8. **Cover and secure**
 

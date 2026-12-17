@@ -1,5 +1,7 @@
 # Loopback references before transport
 
+The first two sections are englacial-radar-1; englacial-radar-2 is the last one.
+
 ## The reference to use after transport: `20261120-loopback-no-splitter-tx40.json`
 
 Made on 2026-11-20 at 21:35 UTC with the loopback and the settings the unit ships with
@@ -60,3 +62,33 @@ arrangement on 2026-11-20 (the reference, the first attempt under load, and the 
 power cuts 3 to 5, each after a cold boot): it shows how much the numbers move from run to run
 and across power cycles with nothing changed, which is the yardstick for a difference after
 transport.
+
+## englacial-radar-2: `20261217-radar2-field-loopback-tx30.json`
+
+Made outdoors on 2026-12-17 at 21:47 UTC, case closed, with the final internal cables. Its data is
+collection `b00016_s001_20261217T214745Z` (10.6 minutes).
+
+Loopback: amplifier output -> short SMA cable -> 20 dB (20 W) -> 30 dB (1 W) -> 30 ft SMA coax ->
+receive input. Amplifier gain about 35.4 dB (VVA from the fixed divider 0.98k / 2.62k).
+`/etc/radar-runner/radar.yaml` as in `docs/units/englacial-radar-2/` but `tx_gain` 30; `rx_gain` 40.
+
+**Set `tx_gain` to 30 before attaching this loopback, and never above 40.** It has 30 dB less
+attenuation than the one for englacial-radar-1: at 40 the receiver would be near 0.8 of full scale.
+
+To compare a later run, with the same attenuators, cable and gains:
+
+    radarctl start        # let it run two minutes
+    radarctl stop --wait
+    ~/miniforge3/envs/orca/bin/python tools/transit_check/transit_check.py \
+        "$(ls -dt /mnt/nvme/radar-runner/collections/*/ | head -1)" \
+        docs/transit-reference/20261217-radar2-field-loopback-tx30.json
+
+The numbers: peak at sample 78 (leakage and loopback form one peak), level -12.1 dB (-12.04 at the
+start, -12.19 at the end), raw maximum 0.257 of full scale, noise floor -96.7 dB, 1.9 % of pulses lost.
+Two short runs the same day with the same loopback: +0.25 dB (21:38, the boot before) and -0.10 dB
+(22:01, same boot), same peak sample and shape, 2.7 and 2.9 % of pulses lost. The reference of
+englacial-radar-1, scaled for the gain and attenuation, would be -12.7 dB. The attenuators and the
+cable are at their nominal values, not measured.
+
+In the same run: GPS 3D fix throughout, 18 satellites or more; amplifier 34.8 C and case 26.0 C after
+10 minutes.

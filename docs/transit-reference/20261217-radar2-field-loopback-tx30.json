@@ -1,0 +1,36 @@
+{
+ "collection": "b00016_s001_20261217T214745Z",
+ "records": 3129,
+ "peak_sample": 78,
+ "peak_level_db": -12.1,
+ "peak_level_std_db": 0.058,
+ "peak_level_first_last_db": [
+  -12.04,
+  -12.19
+ ],
+ "shape_db_peak_minus6_to_plus6": [
+  -60.4,
+  -58.2,
+  -36.6,
+  -25.5,
+  -18.4,
+  -14.0,
+  -12.1,
+  -12.5,
+  -15.2,
+  -20.5,
+  -28.9,
+  -42.4,
+  -71.4
+ ],
+ "noise_floor_median_db": -96.7,
+ "raw_max_fs": 0.257,
+ "spectrum_band_mhz": [
+  -13.5,
+  13.6
+ ],
+ "pulses_written": 3129000,
+ "pulses_attempted": 3189480,
+ "pulses_lost_pct": 1.9,
+ "tx_gain": 30.0
+}
