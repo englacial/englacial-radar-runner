@@ -10,7 +10,7 @@ uv_version = "0.13.7"         # ~/.local/bin/uv (see setup/SYSTEM_CHANGES.md for
 kernel = "6.8.0-1068-raspi"                   # uname -r, e.g. "6.8.0-1068-raspi"
 bootloader = "2026/01/21 13:38:47"               # first line of "vcgencmd bootloader_version", e.g. "2026/01/21 13:38:47"
 bootloader_config = "[all] BOOT_UART=1 BOOT_ORDER=0xf461 NET_INSTALL_AT_POWER_ON=1"        # "rpi-eeprom-config" output on one line, e.g. "[all] BOOT_UART=1 BOOT_ORDER=0xf461 NET_INSTALL_AT_POWER_ON=1"
-orca_commit = "9daf78f03309891cc4d8887e2727add6f8245acf"              # git commit of ~/orca (full hash)
+orca_commit = "fa574b6fd1599ae7890c58850a51d2b543099575"              # git commit of ~/orca (full hash)
 uhd_prefix = "~/uhd-patched-gpio"    # install prefix of the one UHD build in use (check.py; the reset
                               # tool's CMakeLists.txt and manager.orca.build_commands name it too)
 uhd_commit = "c3e2439c5112c5fbfb56db1d2bb856429adf7cb5"    # "commit" in <uhd_prefix>/ORCA_UHD_BUILD.yaml:
