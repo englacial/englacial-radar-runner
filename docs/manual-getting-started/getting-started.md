@@ -5,12 +5,10 @@ Last updated: 2026-12-29
 
 This manual covers initial setup, including both how to test the radar before deployment (in a loopback test) and general guidelines for field deployment.
 
-For detailed operations instructions, refer to the **operations manual** (`docs/manual-operations` in the `englacial-radar-runner` repository).
-
 ## Basic guidance to prevent damage
 
-1. **Always have a load on the TX port.** The TX port should be connected to an antenna or through an attenuator to a loopback cable. When not in use, keep a 50 ohm load on this port. Do not transmit into a 50 ohm load.
-2. **Use at least 40 dB of attenuation between TX and RX when doing loopback tests.** The transmitter (in some configurations) can put out up to 100 W of RF power. The RX port is safe to about 1 W of input. A loopback should alway goes through 40 dB or more of attenuators, with the first attenuator matching or exceeding the maximum transmit power.
+1. **Never power up without a suitable attenuator or antenna connected to the TX port.** When the radar is not in use, keep the 50 ohm terminator on the TX port. Before powering up, remove it and connect either an antenna or a suitable attenuator leading to a loopback cable. The terminator is there to cover the port when it is idle; do not transmit into it.
+2. **Use at least 40 dB of attenuation between TX and RX when doing loopback tests.** The transmitter (in some configurations) can put out up to 100 W of RF power. The RX port is safe to about 1 W of input. A loopback should always go through 40 dB or more of attenuators, with the first attenuator matching or exceeding the maximum transmit power.
 3. **Do not use the two red-capped ports** marked NO CONNECTION.
 4. **Avoid bending cold coax cables** and never bend them sharply. Coax cables are easy to break in the cold. Keep them in a tent or on your body for an hour or so prior to installing them. Avoid tight bends or continuous flexing as much as possible.
 
@@ -30,7 +28,7 @@ Where this manual says `<hostname>`, use your unit's hostname.
 
 ## 1. Unboxing and checking for damage
 
-> Video: You can also refer to a video version of the the unboxing and loopback check setup if you prefer: <https://www.youtube.com/watch?v=cG73rfMBMAU>
+> Video: You can also refer to a video version of the unboxing and loopback check setup if you prefer: <https://www.youtube.com/watch?v=cG73rfMBMAU>
 
 Inspect the outside of the radar Pelican case for any obvious damage before opening it. Then open the box.
 
@@ -41,7 +39,7 @@ Inspect the outside of the radar Pelican case for any obvious damage before open
     - bent bolts or standoffs under the power amplifier (the block with two fans)
     - any cable that has come unplugged: On the Raspberry Pi there should be two USB cables on the left, one cable in the middle, and the Ethernet cable on the right
     - anything loose in the case.
-4. If you can, send a photo or two of the inside for us to double check 
+4. If you can, send a photo or two of the inside for us to double check.
 
 ![As-shipped configuration with the foam insert in place](figures/case-foam-insert.jpg)
 
@@ -70,7 +68,7 @@ All connections are on two panels located on the back of the case:
 
 ### Power
 
-- The radar runs from **10 to 16 V DC**: a 12 V battery, a vehicle's 12 V system, or the wall adapter in the kit (110 to 220 V AC) are all suitable power options
+- The radar runs from **10 to 16 V DC**: a 12 V battery, a vehicle's 12 V system, or the wall adapter in the kit (110 to 220 V AC) are all suitable power options.
 - It draws less than 50 W continuously. Ideally, choose a supply and wiring rated for about **100 W** (8 to 10 A at 12 V) to give some margin.
 - The power cable has a round M12 connector for the radar and an Anderson Powerpole connector for the supply. The M12 connector is keyed and only goes in one way: line up the key, push, then turn the ring until it stops. The power and Ethernet connectors have different keys and cannot be swapped.
 - The red switch is only an on/off switch. It carries a battery symbol, but **there is no battery in the radar.**
@@ -80,7 +78,7 @@ All connections are on two panels located on the back of the case:
 
 - The **bottom two** SMA ports are the ones you use: **RX** (left) and **TX** (right).
 - The **top two** ports, under red caps and marked NO CONNECTION, are connected to nothing inside. Leave the caps on.
-- With two identical antennas it does not matter which antenna is on TX and which on RX. The ports themselves are not alike: TX delivers up to about 100W, and RX is a sensitive input that is **safe to 1 W at most** and should see far less in most configurations
+- With two identical antennas it does not matter which antenna is on TX and which on RX. The ports themselves are not alike: TX delivers up to about 100 W, and RX is a sensitive input that is **safe to 1 W at most** and should see far less in most configurations.
 - **Torque every SMA connection** with the torque wrench from the kit: turn until the wrench clicks over, then stop. Finger tight is fine for bench tests.
 - **Coax cables:** keep bends gentle and protect cables from repeated flexing. Cold cables crack inside when they are bent. Before you route cables to the antennas, warm them (an hour in a tent or vehicle), then install them. Once in place they tolerate the cold.
 
@@ -118,36 +116,57 @@ The radar does not need the internet to work, however an Internet connection ena
 
 **Ethernet to a router** (for example a Starlink router): plug the RJ45 end into the router instead of the laptop. Nothing has to be set on the radar. A laptop on the same local network can use SSH and the status page as described above.
 
-**Wi-Fi:** Keep the access point within a few metres. This is not recommended for field deployments while in motion. To join a network, log in over Ethernet first, then:
+**Wi-Fi:** Keep the access point within a few metres. This is not recommended for field deployments while in motion. The radar's network settings are netplan files in `/etc/netplan/`. To join a network, log in over Ethernet first, then:
 
-1. Make sure the Wi-Fi radio is on, and list the networks the radar can see:
+> **Editing files on the radar.** Several steps in this manual edit a settings file. Two text editors are installed, `nano` and `vim`. Wherever a step shows both commands, run one of them, not both.
+>
+> - `nano` is the simpler one: type to edit, press Ctrl+O then Enter to save, and Ctrl+X to exit.
+> - `vim`: press `i` to start typing and Esc when done, then type `:wq` and Enter to save and exit (`:q!` and Enter exits without saving).
 
-    ```
-    sudo nmcli radio wifi on
-    sudo nmcli device wifi list
-    ```
-
-2. Join yours (the quotes matter if the name or password has spaces):
+1. Create a settings file for your network:
 
     ```
-    sudo nmcli device wifi connect "NETWORK NAME" password "PASSWORD"
+    sudo nano /etc/netplan/60-field-wifi.yaml
+    # or
+    sudo vim /etc/netplan/60-field-wifi.yaml
     ```
 
-3. Check that it worked. `wlan0` should say `connected`, and the second command should print an address:
+    with this content (the indentation and the quotes matter):
 
     ```
-    nmcli device status
+    network:
+      version: 2
+      wifis:
+        wlan0:
+          dhcp4: true
+          access-points:
+            "NETWORK NAME":
+              password: "PASSWORD"
+    ```
+
+2. Make the file readable by root only (it holds the password), check it, then apply it. The check (`netplan generate`) changes nothing: it prints nothing if the file is valid and names the line if it is not. Fix any error before running the last command:
+
+    ```
+    sudo chmod 600 /etc/netplan/60-field-wifi.yaml
+    sudo netplan generate
+    sudo netplan apply
+    ```
+
+3. Check that it worked. The first command should show `wlan0` as `routable`, and the second should print an address (allow up to a minute):
+
+    ```
+    networkctl status wlan0
     ip -4 addr show wlan0
     ```
 
-The radar remembers the network and rejoins it after every power-up. To see the remembered networks, or to forget one:
+The radar remembers the network and rejoins it after every power-up. To add another network, add a second entry under `access-points:` in the same file and run `sudo netplan apply` again. To forget a network, delete its entry (or the whole file) and run `sudo netplan apply`.
+
+To list the networks the radar can see:
 
 ```
-nmcli connection show
-sudo nmcli connection delete "NETWORK NAME"
+sudo wpa_cli -i wlan0 scan
+sudo wpa_cli -i wlan0 scan_results
 ```
-
-If the list in step 1 is empty, run `sudo nmcli device wifi rescan`, wait ten seconds and list again. `sudo nmtui` offers the same functions as menus.
 
 ## 3. Running a loopback test
 
@@ -205,7 +224,7 @@ Then connect power (do not switch on yet) and Ethernet. For this test, finger-ti
 
 3. Press START/STOP. Yellow fades in and out, then green comes on.
 
-4. Let it record for **two minutes**
+4. Let it record for **two minutes**.
 
 5. Press START/STOP again and wait for steady yellow.
 
@@ -215,7 +234,7 @@ Then connect power (do not switch on yet) and Ethernet. For this test, finger-ti
 
 **From the laptop.**  `radarctl status` should show `state: ready`, the last run stopped by the button, and every gate `ok`. On the status page, look for a GPS fix and for warnings. Two warnings are normal at this stage:
 
-- a **turn-on check** warning: the check's expected values are set for your antennas later (section 5.4);
+- a **turn-on check** warning that the check "is not at low power". Before every start the radar makes a short check run at a `tx_gain` of at most 40 (section 5.4). At the shipped `tx_gain` the recording itself is no higher than that, and the warning says so. It appears on every start while `tx_gain` is 40 or below and stops once `tx_gain` is raised above 40;
 - a **low capacitor voltage** shortly after power-up: the backup capacitor is still charging.
 
 **Against the reference.** Each unit ships with the numbers from a loopback test made before it left. To compare your run with them, on the radar:
@@ -244,7 +263,7 @@ Run the comparison after the radar has stopped, not while it records. If the lev
 |---|---|
 | No red POWER light | No 12 V at the connector, or the M12 connector is not screwed fully home |
 | No yellow light after five minutes | The computer did not start. Switch off for 30 seconds and try again; then contact us |
-| Yellow blinks fast | A check is failing. `radarctl status` names it; see the operations manual, section 12 |
+| Yellow blinks fast | A check is failing. `radarctl status` names the check that is not `ok`; send us its output if the cause is not clear |
 | `ssh` cannot find the radar | Wait a minute after plugging in; check both ends of the Ethernet cable; try another USB adapter |
 | No GPS fix | Not enough sky. The radar runs without a fix, but the data then has no positions |
 
@@ -266,7 +285,7 @@ Run the comparison after the radar has stopped, not while it records. If the lev
 
 **Start and stop.** Press START/STOP once. The yellow light fades in and out while the radar prepares (about 35 seconds for the first start after power-up, about 20 seconds after that), then the green light comes on: the radar is recording. Press again to stop; yellow fades for a few seconds while the data is saved, then is steady again.
 
-**Fast blinking yellow** means the radar will not run as it is. Nothing on the panel fixes this: log in, run `radarctl status`, and read which check is not `ok` (operations manual, section 12), or ask us.
+**Fast blinking yellow** means the radar will not run as it is. Nothing on the panel fixes this: log in, run `radarctl status`, and read which check is not `ok`, or ask us.
 
 **Power off.**
 
@@ -285,7 +304,7 @@ For a kit with its own setup manual, follow that manual for the physical build a
 
 ### 5.1 Suitable antennas
 
-The radar transmits a chirp from **285 to 315 MHz** (centre 300 MHz) and needs **two antennas**: one to transmit and one to receive.
+The radar transmits a chirp from **285 to 315 MHz** (center 300 MHz) and needs **two antennas**: one to transmit and one to receive.
 
 | Requirement | Value |
 |---|---|
@@ -339,6 +358,8 @@ The radar refuses to start with `tx_gain` above its cap. Do not raise the cap.
 **To change a setting:** stop the radar, then
 
 ```
+sudo nano /etc/radar-runner/radar.yaml
+# or
 sudo vim /etc/radar-runner/radar.yaml
 ```
 
@@ -372,23 +393,23 @@ change the value under `RF0`, and save. The new value is used at the next start.
     - the raw maximum (see below);
     - on the status page, the amplifier temperature is steady and well under 50 C, and there are no new warnings.
 
-    If the level does not follow the step, or anything else changes, go back one step and get in touch.
+    If you lowered `rx_gain` in the same step, expect the level to rise by that much less: `tx_gain` +10 together with `rx_gain` -10 leaves the level and the raw maximum about where they were. If the level does not follow the step, or anything else changes, go back one step and get in touch.
 
 6. Stop at the cap (`tx_gain` 70) or earlier if we have agreed a lower working power for your setup.
 
 **When the raw maximum gets close to 1.0 on the way up,** lower `rx_gain` by the amount you are about to add to `tx_gain` (for example `tx_gain` 40 to 50 together with `rx_gain` 40 to 30). This keeps the direct arrival inside the receiver's range. With closely coupled antennas the direct arrival may still clip at full power; that does not harm the radar as long as the coupling requirement in section 5.1 is met, but it affects the first part of each record. What balance of transmit power and receiver gain is right for your ice and antennas is worth a conversation with us once you have the first numbers.
 
-> **The lower gain key inside the case.** A small plug-in resistor divider on the amplifier's control board (blue tag in the photo) holds the amplifier at a reduced gain. With the key installed the output is typically 10 W at most; without it the amplifier can deliver up to 100 W. The key is not a hard limit: the output also depends on the SDR output gain (tx_gain), so 10 W can be exceeded with the key in if tx_gain is set high enough. This is the right configuration to start with, and the powers in the table above assume it. Leave it in place unless we advise removing it. It is not keyed: the silver marks on the plug and the board show which way round it goes, **black wire towards the back of the case, white towards the front.**
+> **The lower gain key inside the case.** A small plug-in resistor divider on the amplifier's control board (blue tag in the photo) holds the amplifier at a reduced gain. With the key installed the output is typically 10 W at most; without it the amplifier can deliver up to 100 W. The key is not a hard limit: the output also depends on the SDR output gain (`tx_gain`), so 10 W can be exceeded with the key in if `tx_gain` is set high enough. This is the right configuration to start with, and the powers in the table above assume it. Leave it in place unless we advise removing it. It is not keyed: **the silver marks on the plug and the board show which way round it goes**, black wire towards the back of the case, white towards the front.
 
 ![The lower gain key (blue tag) plugged into the amplifier control board](figures/vva-divider.jpg)
 
 ### 5.4 Setting the turn-on check
 
-Every time the radar starts, it first transmits for three seconds at low power and looks for the direct arrival. This catches a disconnected antenna or a broken cable before the full-power run. Until it has been told what your setup looks like, the check can only warn. Once the direct arrival looks right at your working settings:
+Every time the radar starts, it first transmits for three seconds at low power (the `tx_gain` in `radar.yaml`, but never more than 40) and looks for the direct arrival. This catches a disconnected antenna or a broken cable before the full-power run. The check compares what it sees with expected values stored on the radar, and those still describe the setup the unit shipped with, not your antennas. Once the direct arrival looks right at your working settings:
 
 1. Run `measure.py` on a good collection, as in section 5.3, step 2. At the end it prints a block that begins with `manager:` and `turn_on_check:`.
 
-2. Copy the `expected:` values of that block over the ones in `/etc/radar-runner/local.yaml` (`sudo vim /etc/radar-runner/local.yaml`). Keep the indentation exactly as printed.
+2. Copy the `expected:` values of that block over the ones in `/etc/radar-runner/local.yaml` (`sudo nano /etc/radar-runner/local.yaml` or `sudo vim /etc/radar-runner/local.yaml`). Keep the indentation exactly as printed.
 
 3. Choose what a failed check does, on the `blocking:` line of the same section:
 
@@ -403,7 +424,9 @@ Every time the radar starts, it first transmits for three seconds at low power a
 
 5. Start once and confirm with `radarctl status` that the `turn-on:` line says the check passed.
 
-Repeat this after any change to the antennas, their positions, the cables or the radar settings. Until you do, expect turn-on check warnings; they do not stop the radar while `blocking` is `false`.
+Repeat this after any change to the antennas, their positions, the cables or the radar settings. Until you do, the check judges the new setup against the old expected values and may report a failure; that does not stop the radar while `blocking` is `false`.
+
+The separate warning that the check "is not at low power" has nothing to do with the expected values. It appears whenever `tx_gain` is 40 or below, because the check then runs at the same power as the recording, and it stops once `tx_gain` is above 40.
 
 ### 5.5 Where to go next
 
